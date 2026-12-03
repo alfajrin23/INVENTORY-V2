@@ -51,7 +51,6 @@ export function buildReceiptPdfMatchedPrintDocument(
         width: 64mm;
         min-height: 12mm;
         display: flex;
-        flex-direction: column;
         align-items: center;
         justify-content: center;
         border-radius: 1.5mm;
@@ -60,7 +59,6 @@ export function buildReceiptPdfMatchedPrintDocument(
         text-align: center;
       }
       .brand strong { font-family: "Courier New", monospace; font-size: 10pt; letter-spacing: .02em; }
-      .brand small { margin-top: 1mm; font-size: 4.4pt; line-height: 1.2; }
       .meta { margin-top: 3mm; text-align: center; font-size: 7.5pt; line-height: 1.4; }
       .divider { margin: 3mm 0 2.5mm; border: 0; border-top: .25mm solid #1c2230; }
       .items { display: grid; gap: 3mm; }
@@ -82,7 +80,6 @@ export function buildReceiptPdfMatchedPrintDocument(
     <main class="receipt" data-testid="receipt-pdf-matched-print">
       <header class="brand">
         <strong>ABELEKTRONIK</strong>
-        <small>listrik, sparepart tv, audio, mesin cuci, kulkas dll</small>
       </header>
       <div class="meta">
         <div>${escapeHtml(store?.address ?? '-')}</div>

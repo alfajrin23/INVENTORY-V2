@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import packageInfo from '../../package.json' with { type: 'json' }
 
 test.use({ baseURL: 'http://127.0.0.1:5174' })
 
@@ -9,6 +10,125 @@ const ids = {
   store: '00000000-0000-4000-8000-000000000010',
   product: '00000000-0000-4000-8000-000000000020',
 }
+
+async function resetSignIn(page: Page) {
+  await page.context().clearCookies()
+  await page.evaluate(version => {
+    localStorage.clear()
+    localStorage.setItem('ab:last-seen-release-notes-version:v1', version)
+  }, packageInfo.version)
+  await page.reload()
+}
+
+test('QRIS revenue uses the WIB payment month and includes payments beyond the history limit', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await page.clock.setFixedTime(new Date('2026-11-30T17:01:00Z'))
+  const mock = await mockSignedInSupabase(page, 'owner')
+  const start = '2026-11-30T17:00:00.000Z'
+  const end = '2026-12-31T17:00:00.000Z'
+  const confirmed = Array.from({ length: 501 }, (_, index) => ({
+    id: String(index).padStart(4, '0'),
+    gross_amount: '1000',
+  }))
+  const pending = {
+    id: 'pending',
+    order_id: 'ABE-BELUM-BAYAR',
+    gross_amount: '25000',
+    status: 'pending',
+    created_at: '2026-11-30T16:50:00Z',
+    expires_at: '2026-11-30T17:05:00Z',
+    paid_at: null as string | null,
+  }
+  let summaryRequests = 0
+  let fails = false
+  await page.route('**/rest/v1/qris_payments?*', async route => {
+    const headers = {
+      'access-control-allow-origin': '*',
+      'access-control-allow-headers': '*',
+      'access-control-allow-methods': 'GET,OPTIONS',
+    }
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers })
+      return
+    }
+    const params = new URL(route.request().url()).searchParams
+    if (params.get('select') !== 'id,gross_amount') {
+      await route.fulfill({ headers, json: [pending] })
+      return
+    }
+    expect(params.get('store_id')).toBe(`eq.${ids.store}`)
+    expect(params.getAll('paid_at')).toEqual([`gte.${start}`, `lt.${end}`])
+    expect(params.get('status')).toBe('in.(paid,inventory_error)')
+    expect(params.get('order')).toBe('id.asc')
+    summaryRequests += 1
+    if (fails) {
+      await route.fulfill({ headers, status: 500, json: { message: 'Unavailable' } })
+      return
+    }
+    const cursor = params.get('id')?.slice(3) ?? ''
+    await route.fulfill({ headers, json: confirmed.filter(payment => payment.id > cursor).slice(0, 200) })
+  })
+  await page.route('**/rest/v1/rpc/confirm_qris_payment', async route => {
+    const headers = {
+      'access-control-allow-origin': '*',
+      'access-control-allow-headers': '*',
+      'access-control-allow-methods': 'POST,OPTIONS',
+    }
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers })
+      return
+    }
+    pending.status = 'paid'
+    pending.paid_at = start
+    confirmed.push({ id: pending.id, gross_amount: pending.gross_amount })
+    await route.fulfill({ headers, json: { status: 'paid' } })
+  })
+
+  await mock.signIn()
+  await page.goto('/qris.html')
+  const summary = page.getByRole('region', { name: 'Total pendapatan QRIS' })
+  await expect(summary).toContainText('Desember 2026 · WIB')
+  await expect(summary).toContainText('Rp 501.000')
+  await expect(summary).toContainText('501 pembayaran terkonfirmasi')
+  expect(summaryRequests).toBeGreaterThanOrEqual(3)
+  const refresh = page.getByRole('button', { name: 'Muat ulang' })
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({ width, height: 800 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    expect((await refresh.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+    if (width === 390) await page.screenshot({ path: testInfo.outputPath('qris-mobile.png') })
+  }
+  await page.setViewportSize({ width: 320, height: 800 })
+  const filterButton = page.getByRole('button', { name: 'Filter', exact: true })
+  await expect(page.getByLabel('Dari tanggal')).toBeHidden()
+  await filterButton.click()
+  await page.getByLabel('Dari tanggal').fill('2027-01-01')
+  await expect(page.getByRole('button', { name: 'Filter aktif' })).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByText('Tidak ada transaksi QRIS yang cocok dengan pencarian atau filter tanggal.')).toBeVisible()
+  await expect(summary).toContainText('Rp 501.000')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await page.getByRole('button', { name: 'Hapus filter' }).click()
+  await filterButton.click()
+
+  const search = page.getByRole('textbox', { name: 'Cari transaksi' })
+  await search.fill('tidak ditemukan')
+  await expect(page.getByText('Tidak ada transaksi QRIS yang cocok dengan pencarian atau filter tanggal.')).toBeVisible()
+  await expect(summary).toContainText('Rp 501.000')
+  await search.clear()
+  await page.getByRole('button', { name: /Konfirmasi manual/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Transaksi selesai' })).toBeVisible()
+  await page.getByRole('button', { name: 'Oke' }).click()
+  await expect(summary).toContainText('Rp 526.000')
+
+  fails = true
+  await refresh.click()
+  await expect(summary).toContainText('Total gagal dimuat.')
+  await expect(page.getByText('ABE-BELUM-BAYAR')).toBeVisible()
+  fails = false
+  confirmed.length = 0
+  await refresh.click()
+  await expect(summary).toContainText('Rp 0')
+})
 
 async function mockSignedInSupabase(page: Page, role: 'owner' | 'manager' | 'cashier', options: { qris?: boolean | 'legacy' | 'mismatched'; employeeInvite?: boolean; autoConfirmNotification?: boolean } = {}) {
   const userId = role === 'owner' ? ids.owner : role === 'manager' ? ids.manager : ids.cashier
@@ -218,10 +338,7 @@ test('QRIS checkout accepts the existing server response shape and still checks 
   expect(legacyMock.qrisConfirmCalls()).toBe(0)
   expect(legacyMock.inventoryTransactionCalls()).toBe(0)
 
-  await page.context().clearCookies()
-  await page.goto('/')
-  await page.evaluate(() => localStorage.clear())
-  await page.reload()
+  await resetSignIn(page)
   const mismatchedMock = await mockSignedInSupabase(page, 'owner', { qris: 'mismatched' })
   await mismatchedMock.signIn()
   await page.getByRole('button', { name: 'Scan', exact: true }).click()
@@ -359,10 +476,7 @@ test('owner can invite a manager by email and cashier is limited to outgoing sca
   expect(ownerMock.employeeInviteCalls()).toBe(1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
-  await page.context().clearCookies()
-  await page.goto('/')
-  await page.evaluate(() => localStorage.clear())
-  await page.reload()
+  await resetSignIn(page)
   const cashierMock = await mockSignedInSupabase(page, 'cashier')
   await cashierMock.signIn()
   await expect(page.getByRole('heading', { name: 'Transaksi barang keluar' })).toBeVisible()
@@ -397,12 +511,7 @@ test('owner can add a branch and manager cannot open the branch creation form', 
   })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
-  await page.context().clearCookies()
-  await page.evaluate(() => {
-    localStorage.clear()
-    localStorage.setItem('ab:last-seen-release-notes-version:v1', '1.2.10')
-  })
-  await page.reload()
+  await resetSignIn(page)
   const managerMock = await mockSignedInSupabase(page, 'manager')
   await managerMock.signIn()
   await page.goto('/profilsetting.html')

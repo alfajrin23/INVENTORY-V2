@@ -1,8 +1,9 @@
 import { defineConfig } from '@playwright/test'
+import packageInfo from './package.json' with { type: 'json' }
 
 const releaseNotesSeen = {
   name: 'ab:last-seen-release-notes-version:v1',
-  value: '1.2.10',
+  value: packageInfo.version,
 }
 
 export default defineConfig({

@@ -69,8 +69,6 @@ final class EscPos58 {
         text(out, "ABELEKTRONIK\n");
         size(out, 0, 0);
         bold(out, false);
-        text(out, "listrik, sparepart tv, audio,\n");
-        text(out, "mesin cuci, kulkas dll\n");
 
         if (receipt.address != null && !receipt.address.trim().isEmpty()) {
             for (String line : wrap(receipt.address, CHARS_PER_LINE)) text(out, line + "\n");

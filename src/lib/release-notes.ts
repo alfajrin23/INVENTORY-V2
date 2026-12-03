@@ -7,17 +7,8 @@ const CACHE_KEY = 'ab:release-notes-cache:v1'
 export const LAST_SEEN_RELEASE_NOTES_KEY = 'ab:last-seen-release-notes-version:v1'
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000
 const CURRENT_RELEASE_SUMMARY = [
-  'Pemeriksaan update APK memakai manifest publik agar tidak terhambat batas kuota GitHub API.',
-  'Saat suara konfirmasi QRIS diputar, volume media dinaikkan sementara lalu dikembalikan ke pengaturan awal.',
-  'Konfirmasi QRIS dibacakan sebagai audio aplikasi dengan pilihan suara perempuan atau pria dan contoh pemutaran.',
-  'Menu Update Aplikasi memeriksa APK terbaru di GitHub Releases dan memasang versi baru tanpa menghapus data.',
-  'Menu Update Aplikasi, suara QRIS, QRIS dasar, dan printer kini terbuka di halaman masing-masing.',
-  'Pembayaran QRIS memakai nominal sesuai total keranjang; kasir mengonfirmasi setelah mengecek dana di GoBiz.',
-  'Riwayat QRIS ada di menu Laporan, setelah Belanja, dengan pencarian nominal/tanggal, rentang tanggal, dan pengurutan.',
-  'Pengaturan gambar QRIS dipindah ke bagian paling bawah halaman Pengaturan.',
-  'Tombol Voice kembali ke posisi semula di navigasi bawah HP.',
-  'Konfirmasi pembayaran QRIS tidak lagi meminta akses Alarm & pengingat Android.',
-  'Peningkatan tampilan dan kestabilan transaksi QRIS.',
+  'Resi cetak dan PDF kini menampilkan nama ABELEKTRONIK tanpa teks daftar layanan di bawahnya.',
+  'Riwayat Transaksi QRIS menampilkan total pembayaran terkonfirmasi bulan ini dalam WIB.',
 ]
 
 export type ReleaseNote = {

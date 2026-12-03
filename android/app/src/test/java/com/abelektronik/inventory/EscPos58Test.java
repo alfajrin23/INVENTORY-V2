@@ -1,6 +1,7 @@
 package com.abelektronik.inventory;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -41,7 +42,8 @@ public class EscPos58Test {
         byte[] bytes = EscPos58.receipt(receipt);
         String printable = new String(bytes, StandardCharsets.US_ASCII);
         assertTrue(printable.contains("ABELEKTRONIK"));
-        assertTrue(printable.contains("listrik, sparepart tv, audio"));
+        assertFalse(printable.contains("listrik, sparepart tv, audio"));
+        assertFalse(printable.contains("mesin cuci, kulkas dll"));
         assertTrue(printable.contains("Barang keluar / penjualan"));
         assertTrue(printable.contains("Philips"));
         assertTrue(printable.contains("kebijakan retur toko."));

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 import { parseVoiceCommand, parseVoiceDraftEdit, matchVoiceProducts } from '../../src/lib/voice-command'
 import { lookupScannedProduct } from '../../src/lib/barcode-product-reference'
 import { getDailyRevenueSeries } from '../../src/lib/analytics'
@@ -224,12 +225,14 @@ test('edit and delete transactions update stock, revenue, and input logs', async
 
 for (const width of [320,360,375,390,412,430,768,1440]) {
   test(`all routes load without overflow or console errors at ${width}px`, async ({ page }) => {
+    test.setTimeout(60_000)
     await page.setViewportSize({width,height:900})
+    await page.route('https://api.github.com/repos/alfajrin23/INVENTORY-V2/releases?per_page=10', route => route.fulfill({ status: 200, json: [] }))
     const errors: string[] = []
     page.on('pageerror', e => errors.push(e.message))
     page.on('console', e => { if (e.type() === 'error') errors.push(e.text()) })
     for (const route of routes) {
-      await page.goto(route)
+      await page.goto(route, { waitUntil: 'domcontentloaded' })
       await expect(page.locator('main')).not.toBeEmpty()
       await expect(page.getByRole('button',{name:'Buka Voice AI'})).toBeVisible()
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -238,13 +241,14 @@ for (const width of [320,360,375,390,412,430,768,1440]) {
   })
 }
 
-test('mobile bottom navigation exposes QRIS history and desktop navigation works', async ({ page }) => {
+test('mobile reports links to QRIS history and desktop navigation works', async ({ page }) => {
   await page.setViewportSize({width:390,height:844}); await page.goto('/')
-  for (const [name,url] of [['Barang','databarang'],['QRIS','qris'],['Laporan','laporan'],['Setelan','pengaturan'],['Home','/']]) {
+  for (const [name,url] of [['Barang','databarang'],['Laporan','laporan'],['Setelan','pengaturan'],['Home','/']]) {
     await page.getByRole('navigation',{name:'Navigasi mobile'}).getByRole('link',{name,exact:true}).click()
     await expect(page).toHaveURL(new RegExp(url))
   }
-  await page.getByRole('navigation',{name:'Navigasi mobile'}).getByRole('link',{name:'QRIS',exact:true}).click()
+  await page.getByRole('navigation', { name: 'Navigasi mobile' }).getByRole('link', { name: 'Laporan', exact: true }).click()
+  await page.getByRole('main').getByRole('link', { name: /Transaksi QRIS/ }).click()
   await expect(page.getByRole('heading',{name:'Riwayat Transaksi QRIS'})).toBeVisible()
   await page.setViewportSize({width:320,height:740})
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -364,7 +368,7 @@ for (const category of ['masuk','keluar']) {
   })
 }
 
-test('QRIS checkout requires Supabase and QR history is reachable from settings', async ({ page }) => {
+test('QRIS checkout and QRIS setup require Supabase', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
   await page.getByRole('button', { name: 'Scan', exact: true }).click()
@@ -381,10 +385,9 @@ test('QRIS checkout requires Supabase and QR history is reachable from settings'
 
   await page.getByRole('button', { name: 'Kembali ke keranjang' }).click()
   await page.goto('/pengaturan.html')
-  await expect(page.getByRole('heading', { name: 'Pengaturan QRIS' })).toBeVisible()
+  await page.getByRole('link', { name: 'Pengaturan QRIS' }).click()
+  await expect(page.getByRole('heading', { name: 'Pengaturan QRIS', exact: true }).first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Ganti gambar QRIS' })).toBeDisabled()
-  await page.getByRole('link', { name: 'Riwayat QRIS' }).click()
-  await expect(page.getByRole('heading', { name: 'Riwayat Transaksi QRIS' })).toBeVisible()
 })
 
 for (const [command,delta] of [['transaksi charger Anker dua',-2],['jual charger Anker tiga',-3],['barang masuk charger Anker 10',10],['restok charger Anker lima',5]] as const) {
@@ -556,8 +559,19 @@ test('scanner fallback, missing barcode, cart, receipt PDF and print',async ({pa
   await page.getByRole('button', { name: /Tunai/ }).click()
   await expect(page.getByRole('heading',{name:'Transaksi selesai'})).toBeVisible()
   await page.getByRole('button',{name:'Lihat Resi'}).click()
-  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Save PDF',exact:true}).click();expect((await download).suggestedFilename()).toContain('resi')
-  const popup=page.waitForEvent('popup');await page.getByRole('button',{name:'Print Resi'}).click();expect(await popup).toBeTruthy()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Save PDF', exact: true }).click()
+  const pdf = await download
+  expect(pdf.suggestedFilename()).toContain('resi')
+  const pdfContent = await readFile(await pdf.path(), 'latin1')
+  expect(pdfContent).toContain('ABELEKTRONIK')
+  expect(pdfContent).not.toMatch(/sparepart tv|mesin cuci, kulkas/i)
+
+  const popup = page.waitForEvent('popup')
+  await page.getByRole('button', { name: 'Print Resi' }).click()
+  const printReceipt = (await popup).getByTestId('receipt-pdf-matched-print')
+  await expect(printReceipt.locator('header')).toHaveText('ABELEKTRONIK')
+  await expect(printReceipt).not.toContainText(/sparepart tv|mesin cuci, kulkas/i)
   await page.goto('/history.html')
   const historyPopup=page.waitForEvent('popup');await page.getByRole('button',{name:/Print resi/}).first().click();expect(await historyPopup).toBeTruthy()
 })
