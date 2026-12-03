@@ -1,8 +1,8 @@
 {
-    "version":  "1.2.11",
-    "title":  "ABElektronik Inventory 1.2.11",
-    "body":  "Perbaikan hak pemilik untuk menambah toko cabang. Tampilan Cabang \u0026 Karyawan diperbarui agar lebih rapi dan mudah digunakan.",
-    "apkUrl":  "https://github.com/alfajrin23/INVENTORY-V2/releases/download/v1.2.11/ABElektronik-Inventory.apk",
-    "releaseUrl":  "https://github.com/alfajrin23/INVENTORY-V2/releases/tag/v1.2.11",
-    "publishedAt":  "2026-11-03T06:58:28Z"
+    "version":  "1.2.12",
+    "title":  "ABElektronik Inventory 1.2.12",
+    "body":  "- Resi cetak dan PDF kini menampilkan nama ABELEKTRONIK tanpa teks daftar layanan di bawahnya.\n- Riwayat Transaksi QRIS menampilkan total pembayaran terkonfirmasi bulan ini dalam WIB.",
+    "apkUrl":  "https://github.com/alfajrin23/INVENTORY-V2/releases/download/v1.2.12/ABElektronik-Inventory.apk",
+    "releaseUrl":  "https://github.com/alfajrin23/INVENTORY-V2/releases/tag/v1.2.12",
+    "publishedAt":  "2026-12-03T02:02:25Z"
 }
