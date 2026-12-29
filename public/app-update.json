@@ -1,8 +1,8 @@
 {
-    "version":  "1.2.12",
-    "title":  "ABElektronik Inventory 1.2.12",
-    "body":  "- Resi cetak dan PDF kini menampilkan nama ABELEKTRONIK tanpa teks daftar layanan di bawahnya.\n- Riwayat Transaksi QRIS menampilkan total pembayaran terkonfirmasi bulan ini dalam WIB.",
-    "apkUrl":  "https://github.com/alfajrin23/INVENTORY-V2/releases/download/v1.2.12/ABElektronik-Inventory.apk",
-    "releaseUrl":  "https://github.com/alfajrin23/INVENTORY-V2/releases/tag/v1.2.12",
-    "publishedAt":  "2026-12-03T02:02:25Z"
+  "version": "3.0.0",
+  "title": "ABElektronik Inventory 3.0.0",
+  "body": "- Redesign UI mobile Inventory V3 (Fresh Electric Blue & Royal Navy Dark) yang lebih lega, responsif, dan nyaman dibaca.\n- 12 simbol kategori sparepart elektronik otomatis pada Data Barang, Beranda, Riwayat, Belanja, dan Scanner.\n- Kolom Harga Modal (opsional & pribadi) serta visualisasi estimasi profit di Beranda dan Laporan — tidak pernah tampil di transaksi maupun tercetak di resi.\n- Laporan bulanan dilengkapi perbandingan vs bulan sebelumnya, split QRIS vs Tunai, serta Donut Kondisi Stok.\n- Halaman Riwayat QRIS dilengkapi pemilih bulan WIB, grafik mingguan, dan tombol Salin Nominal TF untuk rekap transfer akhir bulan.\n- Scanner Barcode dilengkapi tombol Senter/Flash dan fitur lipat kamera, tetap dengan input manual & pencarian produk.\n- Pindah toko cabang instan langsung dari header toko serta tampilan profil & perangkat yang lebih rapi.",
+  "apkUrl": "https://github.com/alfajrin23/INVENTORY-V2/releases/download/v3.0.0/ABElektronik-Inventory.apk",
+  "releaseUrl": "https://github.com/alfajrin23/INVENTORY-V2/releases/tag/v3.0.0",
+  "publishedAt": "2026-12-29T10:45:56Z"
 }
