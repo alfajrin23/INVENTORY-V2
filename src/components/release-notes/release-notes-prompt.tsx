@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import {
+  fallbackReleaseSummary,
   hasSeenReleaseNotes,
   markReleaseNotesSeen,
   releaseNoteForCurrentVersion,
@@ -88,7 +89,7 @@ export function ReleaseNotesPrompt() {
         </DialogHeader>
 
         <div className="space-y-2" role="list" aria-label="Fitur baru versi ini">
-          {(note?.summary ?? []).map(item => (
+          {(note?.summary?.length ? note.summary : fallbackReleaseSummary()).map(item => (
             <div key={item} role="listitem" className="flex gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.045]">
               <span className="mt-1.5 size-2 shrink-0 rounded-full bg-blue-600 dark:bg-blue-400" aria-hidden="true" />
               <p className="text-sm leading-6 text-slate-700 dark:text-slate-200">{item}</p>

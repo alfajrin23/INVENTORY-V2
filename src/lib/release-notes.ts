@@ -81,10 +81,23 @@ function compareVersions(left: string, right: string) {
   return 0
 }
 
+function enrichReleaseSummary(releases: ReleaseNote[], currentVersion: string): ReleaseNote[] {
+  return releases.map(release => {
+    if (release.summary.length || normalizeVersion(release.version) !== currentVersion) return release
+    const fallback = fallbackReleaseSummary()
+    return {
+      ...release,
+      summary: fallback,
+      body: release.body.trim() || fallback.join('\n'),
+    }
+  })
+}
+
 function includeCurrentFallback(releases: ReleaseNote[], currentVersion: string) {
-  if (releases.some(release => normalizeVersion(release.version) === currentVersion)) return releases
-  if (releases.length && compareVersions(currentVersion, releases[0].version) < 0) return releases
-  return [fallbackNote(currentVersion), ...releases].slice(0, 10)
+  const enriched = enrichReleaseSummary(releases, currentVersion)
+  if (enriched.some(release => normalizeVersion(release.version) === currentVersion)) return enriched
+  if (enriched.length && compareVersions(currentVersion, enriched[0].version) < 0) return enriched
+  return [fallbackNote(currentVersion), ...enriched].slice(0, 10)
 }
 
 function readCache(): CacheValue | null {
