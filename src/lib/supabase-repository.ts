@@ -4,22 +4,82 @@ import type { AuditLog, HistoryItem, Product, ProductInput, StoreInput, StoreRec
 
 const PAGE_SIZE = 1000
 const STORE_COLUMNS = 'id,owner_id,name,address,address_link,photo,created_at,updated_at'
-const PRODUCT_COLUMNS = 'id,store_id,nama_barang,brand,harga,stok,barcode,created_at,updated_at'
-const HISTORY_COLUMNS = 'id,store_id,product_id,barcode,tanggal,nama_barang,brand,kategori,jumlah,harga,keterangan,oleh,updated_at'
+const PRODUCT_COLUMNS_WITH_COST = 'id,store_id,nama_barang,brand,harga,harga_modal,stok,barcode,created_at,updated_at'
+const PRODUCT_COLUMNS_LEGACY = 'id,store_id,nama_barang,brand,harga,stok,barcode,created_at,updated_at'
+const HISTORY_COLUMNS_WITH_COST = 'id,store_id,product_id,barcode,tanggal,nama_barang,brand,kategori,jumlah,harga,harga_modal,keterangan,oleh,updated_at'
+const HISTORY_COLUMNS_LEGACY = 'id,store_id,product_id,barcode,tanggal,nama_barang,brand,kategori,jumlah,harga,keterangan,oleh,updated_at'
 const AUDIT_COLUMNS = 'id,store_id,actor_id,actor_name,entity,action,record_id,before_data,after_data,created_at'
 
-const selectColumns = {
-  stores: STORE_COLUMNS,
-  products: PRODUCT_COLUMNS,
-  history: HISTORY_COLUMNS,
-} as const
+let supportsCostColumn: boolean | null = null
 
-const names: Record<string, string> = { store_id: 'storeId', owner_id: 'ownerId', product_id: 'productId', actor_id: 'actorId', actor_name: 'actorName', record_id: 'recordId', before_data: 'beforeData', after_data: 'afterData', nama_barang: 'namaBarang', address_link: 'addressLink', created_at: 'createdAt', updated_at: 'updatedAt' }
-function fromRow<T>(row: Record<string, unknown>): T {
-  return Object.fromEntries(Object.entries(row).map(([key, value]) => [names[key] ?? key, value])) as T
+function isMissingCostColumnError(error: unknown) {
+  if (!error || typeof error !== 'object') return false
+  const candidate = error as { code?: unknown; message?: unknown; details?: unknown }
+  const code = typeof candidate.code === 'string' ? candidate.code : ''
+  const text = `${String(candidate.message ?? '')} ${String(candidate.details ?? '')}`.toLowerCase()
+  return code === '42703' || text.includes('harga_modal')
 }
-function storeRow(s: StoreInput) { return { name: s.name, address: s.address, address_link: s.addressLink, photo: s.photo ?? null } }
-function productRow(p: ProductInput) { return { store_id: p.storeId, nama_barang: p.namaBarang, brand: p.brand, harga: p.harga, stok: p.stok, barcode: p.barcode } }
+
+function columnsForTable(table: 'stores' | 'products' | 'history', includeCost: boolean) {
+  if (table === 'stores') return STORE_COLUMNS
+  if (table === 'products') return includeCost ? PRODUCT_COLUMNS_WITH_COST : PRODUCT_COLUMNS_LEGACY
+  return includeCost ? HISTORY_COLUMNS_WITH_COST : HISTORY_COLUMNS_LEGACY
+}
+
+const names: Record<string, string> = {
+  store_id: 'storeId',
+  owner_id: 'ownerId',
+  product_id: 'productId',
+  actor_id: 'actorId',
+  actor_name: 'actorName',
+  record_id: 'recordId',
+  before_data: 'beforeData',
+  after_data: 'afterData',
+  nama_barang: 'namaBarang',
+  harga_modal: 'hargaModal',
+  address_link: 'addressLink',
+  created_at: 'createdAt',
+  updated_at: 'updatedAt',
+}
+
+function normalizeOptionalMoney(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const parsed = Number(value)
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null
+}
+
+function fromRow<T>(row: Record<string, unknown>): T {
+  const mapped: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(row)) {
+    const nextKey = names[key] ?? key
+    if (nextKey === 'hargaModal') {
+      mapped[nextKey] = normalizeOptionalMoney(value)
+    } else if (nextKey === 'harga') {
+      mapped[nextKey] = Number(value ?? 0)
+    } else {
+      mapped[nextKey] = value
+    }
+  }
+  return mapped as T
+}
+
+function storeRow(s: StoreInput) {
+  return { name: s.name, address: s.address, address_link: s.addressLink, photo: s.photo ?? null }
+}
+
+function productRow(p: ProductInput, includeCost = true) {
+  const base = {
+    store_id: p.storeId,
+    nama_barang: p.namaBarang,
+    brand: p.brand,
+    harga: p.harga,
+    stok: p.stok,
+    barcode: p.barcode,
+  }
+  if (!includeCost || p.hargaModal === undefined) return base
+  return { ...base, harga_modal: normalizeOptionalMoney(p.hargaModal) }
+}
+
 function result(data: { products: Record<string, unknown>[]; history: Record<string, unknown>[] }): TransactionResult {
   return { products: data.products.map(fromRow<Product>), history: data.history.map(fromRow<HistoryItem>) }
 }
@@ -37,14 +97,31 @@ async function readRows(table: 'stores' | 'products' | 'history', options: ReadR
   const pageSize = options.pageSize ?? PAGE_SIZE
   for (let offset = 0; ; offset += pageSize) {
     const client: any = requireSupabase()
-    let query = client.from(table).select(selectColumns[table])
+    let includeCost = table !== 'stores' && supportsCostColumn !== false
+    let query = client.from(table).select(columnsForTable(table, includeCost))
     if (options.storeId) query = query.eq('store_id', options.storeId)
     if (table === 'history') {
       query = query.order('tanggal', { ascending: false }).order('id')
     } else {
       query = query.order('id')
     }
-    const { data, error } = await query.range(offset, offset + pageSize - 1)
+    let { data, error } = await query.range(offset, offset + pageSize - 1)
+    if (error && includeCost && isMissingCostColumnError(error)) {
+      supportsCostColumn = false
+      includeCost = false
+      let fallbackQuery = client.from(table).select(columnsForTable(table, false))
+      if (options.storeId) fallbackQuery = fallbackQuery.eq('store_id', options.storeId)
+      if (table === 'history') {
+        fallbackQuery = fallbackQuery.order('tanggal', { ascending: false }).order('id')
+      } else {
+        fallbackQuery = fallbackQuery.order('id')
+      }
+      const fallback = await fallbackQuery.range(offset, offset + pageSize - 1)
+      data = fallback.data
+      error = fallback.error
+    } else if (!error && includeCost && table !== 'stores') {
+      supportsCostColumn = true
+    }
     if (error) throw databaseError(error)
     const pageRows = (data ?? []) as unknown as Record<string, unknown>[]
     rows.push(...pageRows)
@@ -52,7 +129,10 @@ async function readRows(table: 'stores' | 'products' | 'history', options: ReadR
     if (pageRows.length < pageSize) return rows
   }
 }
-async function stores() { return (await readRows('stores')).map(fromRow<StoreRecord>) }
+
+async function stores() {
+  return (await readRows('stores')).map(fromRow<StoreRecord>)
+}
 
 export const supabaseRepository: InventoryRepository = {
   mode: 'supabase',
@@ -112,13 +192,37 @@ export const supabaseRepository: InventoryRepository = {
     if (error) throw databaseError(error)
   },
   async addProduct(product) {
-    const { data, error } = await requireSupabase().from('products').insert(productRow(product)).select(PRODUCT_COLUMNS).single()
+    const includeCost = supportsCostColumn !== false
+    const client: any = requireSupabase()
+    let { data, error } = await client
+      .from('products')
+      .insert(productRow(product, includeCost))
+      .select(columnsForTable('products', includeCost))
+      .single()
+    if (error && includeCost && isMissingCostColumnError(error)) {
+      supportsCostColumn = false
+      if (normalizeOptionalMoney(product.hargaModal) !== null) {
+        throw new Error('Kolom harga_modal belum terpasang di Supabase. Jalankan skrip SQL V3 di Supabase SQL Editor atau kosongkan Harga Modal sementara.')
+      }
+      const fallback = await client
+        .from('products')
+        .insert(productRow(product, false))
+        .select(PRODUCT_COLUMNS_LEGACY)
+        .single()
+      data = fallback.data
+      error = fallback.error
+    } else if (!error && includeCost) {
+      supportsCostColumn = true
+    }
     if (error) throw databaseError(error)
     return fromRow<Product>(data)
   },
   async updateProduct(id, product, expectedStock) {
     const { data, error } = await requireSupabase().rpc('update_inventory_product', {
-      p_id: id, p_store_id: product.storeId, p_expected_stock: expectedStock, p_product: productRow(product),
+      p_id: id,
+      p_store_id: product.storeId,
+      p_expected_stock: expectedStock,
+      p_product: productRow(product, supportsCostColumn !== false),
     })
     if (error) throw databaseError(error)
     return result(data)
@@ -129,9 +233,13 @@ export const supabaseRepository: InventoryRepository = {
   },
   async processTransaction(input) {
     const { data, error } = await requireSupabase().rpc('process_inventory_transaction', {
-      p_store_id: input.items[0].product.storeId, p_request_id: input.requestId,
-      p_category: input.category, p_items: input.items.map(i => ({ productId: i.product.id, quantity: i.quantity })),
-      p_note: input.note ?? null, p_operator: input.operator ?? null, p_date: input.date ?? null,
+      p_store_id: input.items[0].product.storeId,
+      p_request_id: input.requestId,
+      p_category: input.category,
+      p_items: input.items.map(i => ({ productId: i.product.id, quantity: i.quantity })),
+      p_note: input.note ?? null,
+      p_operator: input.operator ?? null,
+      p_date: input.date ?? null,
     })
     if (error) throw databaseError(error)
     return result(data)
@@ -149,7 +257,12 @@ export const supabaseRepository: InventoryRepository = {
     return { ...result(data), deletedId: data.deletedId }
   },
   async getAuditLogs(storeId) {
-    const { data, error } = await requireSupabase().from('audit_logs').select(AUDIT_COLUMNS).eq('store_id', storeId).order('created_at', { ascending: false }).limit(200)
+    const { data, error } = await requireSupabase()
+      .from('audit_logs')
+      .select(AUDIT_COLUMNS)
+      .eq('store_id', storeId)
+      .order('created_at', { ascending: false })
+      .limit(200)
     if (error) throw databaseError(error)
     return data.map(fromRow<AuditLog>)
   },

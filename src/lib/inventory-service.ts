@@ -187,6 +187,7 @@ const localRepository: InventoryRepository = {
     const data = readLocalData()
     const created: Product = {
       ...product,
+      hargaModal: product.hargaModal ?? null,
       id: uniqueId('prd'),
       createdAt: new Date().toISOString(),
     }
@@ -202,10 +203,22 @@ const localRepository: InventoryRepository = {
     if (!old || old.stok !== expectedStock) throw new Error('Stok berubah. Muat ulang produk sebelum mengedit.')
     const delta = product.stok - old.stok
     const now = new Date().toISOString()
-    const history: HistoryItem[] = delta ? [{ ...old, id: uniqueId('hst'), productId: id, tanggal: now, updatedAt: now, kategori: delta > 0 ? 'masuk' : 'keluar', jumlah: Math.abs(delta), keterangan: 'Koreksi stok melalui edit produk', oleh: 'Admin' }] : []
+    const nextHargaModal = product.hargaModal === undefined ? (old.hargaModal ?? null) : product.hargaModal
+    const history: HistoryItem[] = delta ? [{
+      ...old,
+      hargaModal: nextHargaModal,
+      id: uniqueId('hst'),
+      productId: id,
+      tanggal: now,
+      updatedAt: now,
+      kategori: delta > 0 ? 'masuk' : 'keluar',
+      jumlah: Math.abs(delta),
+      keterangan: 'Koreksi stok melalui edit produk',
+      oleh: 'Admin',
+    }] : []
     data.history = [...history, ...data.history]
     data.products = data.products.map((item) =>
-      item.id === id ? { ...item, ...product, updatedAt: now } : item,
+      item.id === id ? { ...item, ...product, hargaModal: nextHargaModal, updatedAt: now } : item,
     )
     recordLocalAudit(data, 'product', 'update', old.storeId, id, old, data.products.find(item => item.id === id)!)
     for (const item of history) recordLocalAudit(data, 'transaction', 'insert', item.storeId, item.id, null, item)
@@ -256,6 +269,7 @@ const localRepository: InventoryRepository = {
         kategori: input.category,
         jumlah: cartItem.quantity,
         harga: currentProduct.harga,
+        hargaModal: currentProduct.hargaModal ?? null,
         keterangan: input.note || (input.category === 'keluar' ? 'Penjualan' : 'Restock'),
         storeId: currentProduct.storeId,
         oleh: input.operator || 'Kasir',

@@ -3,6 +3,7 @@ import {
   endOfMonth,
   formatCurrency,
   indonesiaDays,
+  indonesiaMonths,
   isWithinDateRange,
   startOfDay,
   startOfMonth,
@@ -10,6 +11,10 @@ import {
   trendFromValues,
 } from '@/lib/format'
 import type { HistoryItem, Product, RevenueRow } from '@/lib/types'
+
+export function isQrisHistoryItem(item: HistoryItem) {
+  return (item.keterangan ?? '').toLocaleLowerCase('id-ID').includes('qris')
+}
 
 export function getDashboardMetrics(products: Product[], history: HistoryItem[]) {
   const today = new Date()
@@ -45,6 +50,182 @@ export function getDashboardMetrics(products: Product[], history: HistoryItem[])
     todayTransactions,
     lowStockCount,
     revenueTrend: trendFromValues(todayRevenue, yesterdayRevenue),
+  }
+}
+
+export function getPaymentSplit(history: HistoryItem[], start: Date, end: Date) {
+  let qrisTotal = 0
+  let cashTotal = 0
+  let qrisCount = 0
+  let cashCount = 0
+
+  for (const item of history) {
+    if (item.kategori !== 'keluar' || !isWithinDateRange(item.tanggal, start, end)) continue
+    const amount = item.harga * item.jumlah
+    if (isQrisHistoryItem(item)) {
+      qrisTotal += amount
+      qrisCount += 1
+    } else {
+      cashTotal += amount
+      cashCount += 1
+    }
+  }
+
+  const grandTotal = qrisTotal + cashTotal
+  const qrisPct = grandTotal > 0 ? Math.round((qrisTotal / grandTotal) * 100) : 0
+  const cashPct = grandTotal > 0 ? 100 - qrisPct : 0
+
+  return {
+    qrisTotal,
+    cashTotal,
+    qrisCount,
+    cashCount,
+    grandTotal,
+    qrisPct,
+    cashPct,
+  }
+}
+
+export type ProfitSummary = {
+  totalRevenue: number
+  trackedRevenue: number
+  totalCost: number
+  totalProfit: number
+  marginPct: number
+  trackedTransactions: number
+  totalTransactions: number
+  trackedUnits: number
+  hasCostData: boolean
+}
+
+export function getProfitSummary(
+  history: HistoryItem[],
+  products: Product[],
+  start: Date,
+  end: Date,
+): ProfitSummary {
+  const byId = new Map<string, number>()
+  const byBarcode = new Map<string, number>()
+  for (const product of products) {
+    if (product.hargaModal !== null && product.hargaModal !== undefined && Number.isFinite(product.hargaModal)) {
+      byId.set(product.id, product.hargaModal)
+      if (product.barcode) byBarcode.set(product.barcode, product.hargaModal)
+    }
+  }
+
+  let totalRevenue = 0
+  let trackedRevenue = 0
+  let totalCost = 0
+  let trackedTransactions = 0
+  let totalTransactions = 0
+  let trackedUnits = 0
+
+  for (const item of history) {
+    if (item.kategori !== 'keluar' || !isWithinDateRange(item.tanggal, start, end)) continue
+    const revenue = item.harga * item.jumlah
+    totalRevenue += revenue
+    totalTransactions += 1
+
+    const unitCost =
+      item.hargaModal !== null && item.hargaModal !== undefined && Number.isFinite(item.hargaModal)
+        ? item.hargaModal
+        : (item.productId ? byId.get(item.productId) : undefined) ?? byBarcode.get(item.barcode) ?? null
+
+    if (unitCost !== null) {
+      trackedRevenue += revenue
+      totalCost += unitCost * item.jumlah
+      trackedTransactions += 1
+      trackedUnits += item.jumlah
+    }
+  }
+
+  const totalProfit = trackedRevenue - totalCost
+  const marginPct = trackedRevenue > 0 ? (totalProfit / trackedRevenue) * 100 : 0
+
+  return {
+    totalRevenue,
+    trackedRevenue,
+    totalCost,
+    totalProfit,
+    marginPct,
+    trackedTransactions,
+    totalTransactions,
+    trackedUnits,
+    hasCostData: trackedTransactions > 0,
+  }
+}
+
+export function getProductMargin(product: Pick<Product, 'harga' | 'hargaModal'>) {
+  if (product.hargaModal === null || product.hargaModal === undefined || !Number.isFinite(product.hargaModal)) {
+    return null
+  }
+  const profit = product.harga - product.hargaModal
+  const marginPct = product.harga > 0 ? (profit / product.harga) * 100 : 0
+  return {
+    cost: product.hargaModal,
+    profit,
+    marginPct,
+  }
+}
+
+export function getMonthlyRevenueComparison(history: HistoryItem[], now = new Date()) {
+  const year = now.getFullYear()
+  const month = now.getMonth()
+  const currentStart = startOfMonth(year, month)
+  const currentEnd = endOfMonth(year, month)
+
+  const prevDate = new Date(year, month - 1, 1)
+  const prevStart = startOfMonth(prevDate.getFullYear(), prevDate.getMonth())
+  const prevEnd = endOfMonth(prevDate.getFullYear(), prevDate.getMonth())
+
+  const currentSplit = getPaymentSplit(history, currentStart, currentEnd)
+  const prevSplit = getPaymentSplit(history, prevStart, prevEnd)
+
+  const monthName = indonesiaMonths[month] ?? ''
+  const prevMonthFull = indonesiaMonths[prevDate.getMonth()] ?? ''
+  const prevMonthShort = prevMonthFull.slice(0, 3)
+
+  return {
+    monthLabel: `${monthName} ${year}`,
+    prevMonthShort,
+    currentTotal: currentSplit.grandTotal,
+    previousTotal: prevSplit.grandTotal,
+    trendPct: trendFromValues(currentSplit.grandTotal, prevSplit.grandTotal),
+    transactionCount: currentSplit.qrisCount + currentSplit.cashCount,
+    paymentSplit: currentSplit,
+    currentStart,
+    currentEnd,
+  }
+}
+
+export function getStockHealthSummary(products: Product[]) {
+  let safeCount = 0
+  let lowCount = 0
+  let emptyCount = 0
+  let totalUnits = 0
+  let totalCostValue = 0
+  let productsWithCost = 0
+
+  for (const product of products) {
+    totalUnits += product.stok
+    if (product.stok === 0) emptyCount += 1
+    else if (product.stok <= 5) lowCount += 1
+    else safeCount += 1
+
+    if (product.hargaModal !== null && product.hargaModal !== undefined && Number.isFinite(product.hargaModal)) {
+      totalCostValue += product.hargaModal * product.stok
+      productsWithCost += 1
+    }
+  }
+
+  return {
+    safeCount,
+    lowCount,
+    emptyCount,
+    totalCount: products.length,
+    totalUnits,
+    totalCostValue,
+    productsWithCost,
   }
 }
 

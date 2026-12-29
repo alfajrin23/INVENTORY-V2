@@ -3,6 +3,7 @@ import { LocalNotifications } from '@capacitor/local-notifications'
 import { Check, CheckCircle2, Flame, PackageCheck, PackageX, Search, ShoppingCart, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
+import { ProductCategoryBadge } from '@/components/shared/product-category-badge'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -76,7 +77,8 @@ export function ShoppingPage() {
   const { showToast } = useToast()
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<ShoppingFilter>('semua')
-  const [mode, setMode] = useState<ShoppingModeState>(EMPTY_MODE)
+  const [mode, setMode] = useState<ShoppingModeState>(() => (activeStore?.id ? readMode(activeStore.id) : EMPTY_MODE))
+  const [hydratedStoreId, setHydratedStoreId] = useState<string>(() => activeStore?.id ?? '')
   const [selected, setSelected] = useState<RestockRecommendation | null>(null)
   const [quantity, setQuantity] = useState(1)
   const [saving, setSaving] = useState(false)
@@ -90,15 +92,17 @@ export function ShoppingPage() {
   useEffect(() => {
     if (!activeStore?.id) {
       setMode(EMPTY_MODE)
+      setHydratedStoreId('')
       return
     }
     setMode(readMode(activeStore.id))
+    setHydratedStoreId(activeStore.id)
   }, [activeStore?.id])
 
   useEffect(() => {
-    if (!activeStore?.id) return
+    if (!activeStore?.id || hydratedStoreId !== activeStore.id) return
     saveMode(activeStore.id, mode)
-  }, [activeStore?.id, mode])
+  }, [activeStore?.id, hydratedStoreId, mode])
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return
@@ -117,6 +121,9 @@ export function ShoppingPage() {
       return `${item.name} ${item.brand} ${item.barcode}`.toLocaleLowerCase('id-ID').includes(needle)
     })
   }, [filter, query, recommendations])
+
+  const totalSessionItems = recommendations.length + mode.completed.length
+  const progressPct = totalSessionItems > 0 ? Math.round((mode.completed.length / totalSessionItems) * 100) : 0
 
   const startMode = async () => {
     setNotificationMessage('')
@@ -189,11 +196,11 @@ export function ShoppingPage() {
       <section className="rounded-3xl border border-white/10 bg-white/[0.045] p-4 sm:p-6">
         <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div className="flex gap-3">
-            <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-amber-300/12 text-amber-100">
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-blue-500/15 text-blue-500 dark:text-blue-300">
               <ShoppingCart className="size-6" />
             </span>
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-100/65">Laporan · Restock</p>
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-blue-600 dark:text-blue-300">Laporan · Restock</p>
               <h1 className="mt-1 text-2xl font-bold text-white">Belanja Stok</h1>
               <p className="mt-1 text-sm text-white/58">
                 {loading ? 'Menghitung rekomendasi…' : `${formatNumber(recommendations.length)} barang perlu diperhatikan`}
@@ -202,19 +209,31 @@ export function ShoppingPage() {
           </div>
 
           {mode.active ? (
-            <div role="status" className="flex min-h-11 items-center gap-2 rounded-xl border border-emerald-300/20 bg-emerald-300/[0.08] px-3 text-sm font-bold text-emerald-100">
-              <span className="size-2.5 animate-pulse rounded-full bg-emerald-300 motion-reduce:animate-none" />
+            <div role="status" className="flex min-h-11 items-center gap-2 rounded-xl border border-blue-400/30 bg-blue-500/10 px-3.5 text-sm font-bold text-blue-600 dark:text-blue-200">
+              <span className="size-2.5 animate-pulse rounded-full bg-blue-500 motion-reduce:animate-none" />
               Mode Belanja Aktif
             </div>
           ) : (
-            <Button type="button" className="min-h-12 bg-amber-300 text-base font-bold text-slate-950 hover:bg-amber-200" onClick={() => void startMode()}>
+            <Button type="button" className="v3-btn-primary min-h-12 rounded-2xl bg-blue-600 text-base font-bold text-white hover:bg-blue-500" onClick={() => void startMode()}>
               <ShoppingCart className="size-5" />
               Mulai Mode Belanja
             </Button>
           )}
         </div>
 
-        {notificationMessage ? <p role="status" className="mt-3 rounded-xl border border-amber-300/20 bg-amber-300/[0.07] p-3 text-sm text-amber-100">{notificationMessage}</p> : null}
+        {mode.active && (
+          <div className="mt-4 space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-semibold">
+              <span>Progres belanja sesi ini</span>
+              <span>{mode.completed.length} / {totalSessionItems} item ({progressPct}%)</span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800" aria-hidden="true">
+              <div className="h-full rounded-full bg-gradient-to-r from-blue-600 to-emerald-500 transition-all" style={{ width: `${progressPct}%` }} />
+            </div>
+          </div>
+        )}
+
+        {notificationMessage ? <p role="status" className="mt-3 rounded-xl border border-amber-300/30 bg-amber-400/10 p-3 text-sm text-amber-700 dark:text-amber-100">{notificationMessage}</p> : null}
 
         <div className="mt-5 grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
           <div className="relative">
@@ -239,7 +258,7 @@ export function ShoppingPage() {
                 type="button"
                 variant={filter === value ? 'default' : 'outline'}
                 aria-pressed={filter === value}
-                className="min-h-11 whitespace-nowrap border-white/15"
+                className="min-h-11 whitespace-nowrap rounded-xl border-white/15"
                 onClick={() => setFilter(value)}
               >
                 {label}
@@ -249,23 +268,28 @@ export function ShoppingPage() {
         </div>
       </section>
 
-      <section aria-label="Daftar barang yang perlu dibeli" className="space-y-2">
+      <section aria-label="Daftar barang yang perlu dibeli" className="space-y-2.5">
         {filtered.map(item => (
-          <article key={item.id} className="flex min-h-[84px] items-center gap-3 rounded-2xl border border-white/10 bg-[#151a22] p-3.5 shadow-sm">
+          <article key={item.id} className="flex min-h-[86px] items-center gap-3 rounded-2xl border border-white/10 bg-[#131c31] p-3.5 shadow-sm">
             <button
               type="button"
               aria-label={`Tandai ${item.name} sudah dibeli`}
               onClick={() => openQuantity(item)}
-              className="flex size-11 shrink-0 items-center justify-center rounded-xl border-2 border-white/25 text-white/55 outline-none transition hover:border-emerald-300 hover:text-emerald-200 focus-visible:ring-2 focus-visible:ring-emerald-200"
+              className="flex size-11 shrink-0 items-center justify-center rounded-xl border-2 border-white/25 text-white/55 outline-none transition hover:border-blue-400 hover:text-blue-400 focus-visible:ring-2 focus-visible:ring-blue-400"
             >
               <Check className="size-5" />
             </button>
+            <ProductCategoryBadge namaBarang={item.name} brand={item.brand} size="sm" />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-base font-bold text-white sm:text-lg">{item.name}</h2>
                 <span className={cn(
-                  'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold',
-                  item.status === 'habis' ? 'bg-rose-300/14 text-rose-100' : item.status === 'kritis' ? 'bg-amber-300/14 text-amber-100' : 'bg-cyan-300/14 text-cyan-100',
+                  'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold',
+                  item.status === 'habis'
+                    ? 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-200'
+                    : item.status === 'kritis'
+                      ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200'
+                      : 'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200',
                 )}>
                   <StatusIcon status={item.status} />
                   {statusLabel(item.status)}
@@ -274,17 +298,17 @@ export function ShoppingPage() {
               <p className="mt-0.5 text-sm text-slate-300">{item.brand} · <span className="font-mono text-xs text-slate-400">{item.barcode}</span></p>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
                 <span className="text-slate-300">Stok: <strong className="text-white">{formatNumber(item.stock)}</strong></span>
-                <span className="text-slate-300">Saran beli: <strong className="text-emerald-200">{formatNumber(item.suggestedQty)}</strong></span>
+                <span className="text-slate-300">Saran beli: <strong className="text-emerald-600 dark:text-emerald-300">+{formatNumber(item.suggestedQty)}</strong></span>
               </div>
             </div>
           </article>
         ))}
 
         {!loading && filtered.length === 0 ? (
-          <div className="rounded-2xl border border-emerald-300/15 bg-emerald-300/[0.06] p-5 text-center">
-            <PackageCheck className="mx-auto size-7 text-emerald-200" />
+          <div className="rounded-2xl border border-emerald-300/25 bg-emerald-300/[0.08] p-5 text-center">
+            <PackageCheck className="mx-auto size-7 text-emerald-500 dark:text-emerald-300" />
             <p className="mt-2 font-bold text-white">Tidak ada barang pada filter ini</p>
-            <p className="mt-1 text-sm text-white/52">Stok bisa sudah aman atau pencarian tidak cocok.</p>
+            <p className="mt-1 text-sm text-white/60">Stok bisa sudah aman atau pencarian tidak cocok.</p>
           </div>
         ) : null}
       </section>
@@ -292,14 +316,14 @@ export function ShoppingPage() {
       {mode.completed.length ? (
         <section className="rounded-3xl border border-white/10 bg-white/[0.035] p-4" aria-labelledby="shopping-completed-title">
           <h2 id="shopping-completed-title" className="flex items-center gap-2 text-lg font-bold text-white">
-            <CheckCircle2 className="size-5 text-emerald-300" />
+            <CheckCircle2 className="size-5 text-emerald-500 dark:text-emerald-300" />
             Sudah dibeli ({mode.completed.length})
           </h2>
           <div className="mt-3 space-y-2">
             {mode.completed.map(item => (
               <div key={`${item.id}-${item.completedAt}`} className="flex items-center justify-between gap-3 rounded-xl border border-white/8 bg-black/10 px-3 py-2.5 text-sm">
                 <span className="min-w-0"><strong className="block truncate text-white">{item.name}</strong><span className="text-white/48">{item.brand}</span></span>
-                <span className="shrink-0 font-mono font-bold text-emerald-200">+{formatNumber(item.quantity)}</span>
+                <span className="shrink-0 font-mono font-bold text-emerald-600 dark:text-emerald-300">+{formatNumber(item.quantity)}</span>
               </div>
             ))}
           </div>
@@ -307,23 +331,26 @@ export function ShoppingPage() {
       ) : null}
 
       {mode.active ? (
-        <Button type="button" variant="outline" className="min-h-12 w-full border-emerald-300/30 bg-emerald-300/[0.06] text-base font-bold text-emerald-100" onClick={() => void finishMode()}>
+        <Button type="button" variant="outline" className="min-h-12 w-full rounded-2xl border-emerald-300/30 bg-emerald-300/[0.06] text-base font-bold text-emerald-100" onClick={() => void finishMode()}>
           <CheckCircle2 className="size-5" />
           Selesaikan Belanja
         </Button>
       ) : null}
 
       <Dialog open={Boolean(selected)} onOpenChange={open => { if (!open && !saving) setSelected(null) }}>
-        <DialogContent className="border-white/12 bg-[#121827]/98 text-white sm:max-w-sm">
+        <DialogContent className="border-white/12 bg-[#131c31]/98 text-white sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>Berapa barang yang dibeli?</DialogTitle>
             <DialogDescription className="text-white/58">Stok baru ditambahkan setelah Anda menekan Tambah ke Stok.</DialogDescription>
           </DialogHeader>
           {selected ? (
             <div className="space-y-4">
-              <div className="rounded-xl border border-white/10 bg-black/15 p-3">
-                <p className="font-bold text-white">{selected.name}</p>
-                <p className="mt-1 text-sm text-white/52">Saran: {formatNumber(selected.suggestedQty)}</p>
+              <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/15 p-3">
+                <ProductCategoryBadge namaBarang={selected.name} brand={selected.brand} size="sm" />
+                <div className="min-w-0">
+                  <p className="truncate font-bold text-white">{selected.name}</p>
+                  <p className="mt-0.5 text-xs text-white/55">Stok sekarang {selected.stock} · Saran +{formatNumber(selected.suggestedQty)}</p>
+                </div>
               </div>
               <div className="grid grid-cols-[3rem_minmax(0,1fr)_3rem] gap-2">
                 <Button type="button" variant="outline" className="min-h-12 border-white/15 text-xl" aria-label="Kurangi jumlah" onClick={() => setQuantity(value => Math.max(1, value - 1))}>−</Button>

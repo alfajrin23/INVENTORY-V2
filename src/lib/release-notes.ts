@@ -7,8 +7,13 @@ const CACHE_KEY = 'ab:release-notes-cache:v1'
 export const LAST_SEEN_RELEASE_NOTES_KEY = 'ab:last-seen-release-notes-version:v1'
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000
 const CURRENT_RELEASE_SUMMARY = [
-  'Resi cetak dan PDF kini menampilkan nama ABELEKTRONIK tanpa teks daftar layanan di bawahnya.',
-  'Riwayat Transaksi QRIS menampilkan total pembayaran terkonfirmasi bulan ini dalam WIB.',
+  'Redesign UI mobile Inventory V3 (Fresh Electric Blue & Royal Navy Dark) yang lebih lega, responsif, dan nyaman dibaca.',
+  '12 simbol kategori sparepart elektronik otomatis pada Data Barang, Beranda, Riwayat, Belanja, dan Scanner.',
+  'Kolom Harga Modal (opsional & pribadi) serta visualisasi estimasi profit di Beranda dan Laporan — tidak pernah tampil di transaksi maupun tercetak di resi.',
+  'Laporan bulanan dilengkapi perbandingan vs bulan sebelumnya, split QRIS vs Tunai, serta Donut Kondisi Stok.',
+  'Halaman Riwayat QRIS kini memiliki pemilih bulan WIB, grafik mingguan, dan tombol Salin Nominal TF untuk rekap transfer akhir bulan.',
+  'Scanner Barcode dilengkapi tombol Senter/Flash dan fitur lipat kamera, tetap dengan input manual & pencarian produk.',
+  'Pindah toko cabang instan langsung dari header toko serta tampilan profil & perangkat yang lebih rapi.',
 ]
 
 export type ReleaseNote = {
@@ -57,7 +62,7 @@ export function fallbackReleaseSummary() {
 function fallbackNote(version: string): ReleaseNote {
   return {
     version,
-    title: `Yang Baru di Inventory V2 ${version}`,
+    title: `Yang Baru di Inventory V3 ${version}`,
     publishedAt: new Date().toISOString(),
     source: 'fallback',
     summary: fallbackReleaseSummary(),
@@ -136,7 +141,7 @@ export async function loadReleaseNotes(force = false): Promise<ReleaseNote[]> {
         const body = release.body?.trim() ?? ''
         return {
           version: normalizeVersion(release.tag_name ?? ''),
-          title: release.name?.trim() || `Inventory V2 ${normalizeVersion(release.tag_name ?? '')}`,
+          title: release.name?.trim() || `Inventory V3 ${normalizeVersion(release.tag_name ?? '')}`,
           publishedAt: release.published_at ?? '',
           summary: summarizeReleaseBody(body),
           body,

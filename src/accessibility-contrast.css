@@ -1,12 +1,12 @@
 /* Accessibility-focused contrast overrides for scanner results and Shopping Mode.
- * Scoped to unique ARIA hooks so unrelated pages keep their existing visual design.
+ * Aligned to ABElektronik Inventory V3 Fresh Electric Blue Light & Royal Navy Dark palette.
  */
 
-/* Scanner search results: no filled card background, only a clear left accent line. */
+/* Scanner search results: clear left accent line with crisp readability. */
 [aria-label="Hasil pencarian produk"] > button[role="listitem"] {
   background: transparent !important;
   border: 0 !important;
-  border-left: 4px solid #0891b2 !important;
+  border-left: 4px solid #1d5eff !important;
   border-radius: 0 !important;
   box-shadow: none !important;
   padding-left: 0.875rem !important;
@@ -14,19 +14,19 @@
 
 [aria-label="Hasil pencarian produk"] > button[role="listitem"]:hover,
 [aria-label="Hasil pencarian produk"] > button[role="listitem"]:active {
-  background: transparent !important;
-  border-left-color: #0e7490 !important;
+  background: rgba(29, 94, 255, 0.06) !important;
+  border-left-color: #1d4ed8 !important;
 }
 
 [aria-label="Hasil pencarian produk"] > button[role="listitem"]:focus-visible {
-  background: transparent !important;
-  outline: 3px solid #0891b2 !important;
+  background: rgba(29, 94, 255, 0.08) !important;
+  outline: 3px solid #1d5eff !important;
   outline-offset: 2px;
 }
 
 .light [aria-label="Hasil pencarian produk"] > button[role="listitem"] {
   color: #0f172a !important;
-  border-left-color: #0e7490 !important;
+  border-left-color: #1d5eff !important;
 }
 
 .light [aria-label="Hasil pencarian produk"] > button[role="listitem"] span.block:first-child {
@@ -34,12 +34,12 @@
 }
 
 .light [aria-label="Hasil pencarian produk"] > button[role="listitem"] span.block:not(:first-child) {
-  color: #475569 !important;
+  color: #52627a !important;
 }
 
 .dark [aria-label="Hasil pencarian produk"] > button[role="listitem"] {
   color: #f8fafc !important;
-  border-left-color: #22d3ee !important;
+  border-left-color: #60a5fa !important;
 }
 
 .dark [aria-label="Hasil pencarian produk"] > button[role="listitem"] span.block:first-child {
@@ -50,10 +50,10 @@
   color: #cbd5e1 !important;
 }
 
-/* Shopping header/control panel. */
+/* Shopping header/control panel — V3 Fresh Blue Light & Royal Navy Dark. */
 .light section:has(input[aria-label="Cari nama barang merek atau barcode"]) {
-  background: #f8fafc !important;
-  border-color: #cbd5e1 !important;
+  background: #ffffff !important;
+  border-color: #dce4f0 !important;
   color: #0f172a !important;
 }
 
@@ -62,12 +62,12 @@
 }
 
 .light section:has(input[aria-label="Cari nama barang merek atau barcode"]) p {
-  color: #475569 !important;
+  color: #52627a !important;
 }
 
 .light section:has(input[aria-label="Cari nama barang merek atau barcode"]) input[aria-label="Cari nama barang merek atau barcode"] {
-  background: #ffffff !important;
-  border-color: #94a3b8 !important;
+  background: #f6f8fc !important;
+  border-color: #cbd5e1 !important;
   color: #0f172a !important;
 }
 
@@ -77,30 +77,30 @@
 }
 
 .light section:has(input[aria-label="Cari nama barang merek atau barcode"]) div:has(> input[aria-label="Cari nama barang merek atau barcode"]) > svg {
-  color: #475569 !important;
+  color: #52627a !important;
 }
 
 .light [aria-label="Filter belanja stok"] button[aria-pressed="false"] {
   background: #ffffff !important;
-  border-color: #94a3b8 !important;
+  border-color: #cbd5e1 !important;
   color: #0f172a !important;
 }
 
 .light [aria-label="Filter belanja stok"] button[aria-pressed="true"] {
-  background: #0f766e !important;
-  border-color: #0f766e !important;
+  background: #1d5eff !important;
+  border-color: #1d5eff !important;
   color: #ffffff !important;
 }
 
 .light section:has(input[aria-label="Cari nama barang merek atau barcode"]) [role="status"] {
-  background: #ecfdf5 !important;
-  border-color: #86efac !important;
-  color: #14532d !important;
+  background: #eff6ff !important;
+  border-color: #bfdbfe !important;
+  color: #1e3a8a !important;
 }
 
 .dark section:has(input[aria-label="Cari nama barang merek atau barcode"]) {
-  background: #111827 !important;
-  border-color: #334155 !important;
+  background: #131c31 !important;
+  border-color: #253454 !important;
   color: #f8fafc !important;
 }
 
@@ -110,34 +110,34 @@
 }
 
 .dark section:has(input[aria-label="Cari nama barang merek atau barcode"]) input[aria-label="Cari nama barang merek atau barcode"] {
-  background: #0f172a !important;
-  border-color: #64748b !important;
+  background: #0b1120 !important;
+  border-color: #334155 !important;
   color: #f8fafc !important;
 }
 
 .dark section:has(input[aria-label="Cari nama barang merek atau barcode"]) input[aria-label="Cari nama barang merek atau barcode"]::placeholder {
-  color: #cbd5e1 !important;
+  color: #94a3b8 !important;
   opacity: 1;
 }
 
 .dark [aria-label="Filter belanja stok"] button[aria-pressed="false"] {
-  background: #0f172a !important;
-  border-color: #64748b !important;
+  background: #1b2742 !important;
+  border-color: #334155 !important;
   color: #f8fafc !important;
 }
 
 .dark [aria-label="Filter belanja stok"] button[aria-pressed="true"] {
-  background: #0e7490 !important;
-  border-color: #22d3ee !important;
+  background: #2563eb !important;
+  border-color: #60a5fa !important;
   color: #ffffff !important;
 }
 
-/* Shopping product list: light background gets dark text; dark background gets light text. */
+/* Shopping product list */
 .light section[aria-label="Daftar barang yang perlu dibeli"] article {
   background: #ffffff !important;
-  border-color: #cbd5e1 !important;
+  border-color: #dce4f0 !important;
   color: #0f172a !important;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.08) !important;
+  box-shadow: 0 2px 8px rgb(15 23 42 / 0.04) !important;
 }
 
 .light section[aria-label="Daftar barang yang perlu dibeli"] article h2 {
@@ -146,7 +146,7 @@
 
 .light section[aria-label="Daftar barang yang perlu dibeli"] article p,
 .light section[aria-label="Daftar barang yang perlu dibeli"] article p * {
-  color: #475569 !important;
+  color: #52627a !important;
 }
 
 .light section[aria-label="Daftar barang yang perlu dibeli"] article > div > div:last-child > span {
@@ -157,21 +157,15 @@
   color: #0f172a !important;
 }
 
-.light section[aria-label="Daftar barang yang perlu dibeli"] article h2 + span {
-  background: #f1f5f9 !important;
-  border: 1px solid #cbd5e1 !important;
-  color: #334155 !important;
-}
-
 .light section[aria-label="Daftar barang yang perlu dibeli"] article > button:first-child {
-  background: #f8fafc !important;
-  border-color: #64748b !important;
-  color: #0f766e !important;
+  background: #eff4ff !important;
+  border-color: #93c5fd !important;
+  color: #1d4ed8 !important;
 }
 
 .dark section[aria-label="Daftar barang yang perlu dibeli"] article {
-  background: #111827 !important;
-  border-color: #334155 !important;
+  background: #131c31 !important;
+  border-color: #253454 !important;
   color: #f8fafc !important;
 }
 
@@ -186,21 +180,15 @@
   color: #cbd5e1 !important;
 }
 
-.dark section[aria-label="Daftar barang yang perlu dibeli"] article h2 + span {
-  background: #1e293b !important;
-  border: 1px solid #475569 !important;
-  color: #f8fafc !important;
-}
-
 .dark section[aria-label="Daftar barang yang perlu dibeli"] article > button:first-child {
-  background: #0f172a !important;
-  border-color: #94a3b8 !important;
-  color: #a7f3d0 !important;
+  background: #1b2742 !important;
+  border-color: #60a5fa !important;
+  color: #93c5fd !important;
 }
 
 /* Empty-state card in Shopping Mode. */
 .light section[aria-label="Daftar barang yang perlu dibeli"] > div {
-  background: #f0fdf4 !important;
+  background: #ecfdf5 !important;
   border-color: #86efac !important;
   color: #14532d !important;
 }
@@ -210,8 +198,8 @@
 }
 
 .dark section[aria-label="Daftar barang yang perlu dibeli"] > div {
-  background: #052e2b !important;
-  border-color: #2dd4bf !important;
+  background: rgba(16, 185, 129, 0.12) !important;
+  border-color: rgba(52, 211, 153, 0.35) !important;
   color: #ecfdf5 !important;
 }
 
@@ -222,7 +210,7 @@
 /* Completed shopping items. */
 .light section[aria-labelledby="shopping-completed-title"] {
   background: #ffffff !important;
-  border-color: #cbd5e1 !important;
+  border-color: #dce4f0 !important;
   color: #0f172a !important;
 }
 
@@ -231,7 +219,7 @@
 }
 
 .light section[aria-labelledby="shopping-completed-title"] > div > div {
-  background: #f8fafc !important;
+  background: #f6f8fc !important;
   border-color: #e2e8f0 !important;
   color: #0f172a !important;
 }
@@ -241,16 +229,16 @@
 }
 
 .light section[aria-labelledby="shopping-completed-title"] strong + span {
-  color: #475569 !important;
+  color: #52627a !important;
 }
 
 .light section[aria-labelledby="shopping-completed-title"] > div > div > span:last-child {
-  color: #166534 !important;
+  color: #15803d !important;
 }
 
 .dark section[aria-labelledby="shopping-completed-title"] {
-  background: #111827 !important;
-  border-color: #334155 !important;
+  background: #131c31 !important;
+  border-color: #253454 !important;
   color: #f8fafc !important;
 }
 
@@ -263,15 +251,15 @@
   color: #cbd5e1 !important;
 }
 
-/* Finish-shopping action remains readable in both themes. */
+/* Finish-shopping action */
 .light section[aria-label="Daftar barang yang perlu dibeli"] ~ button {
-  background: #f0fdf4 !important;
+  background: #dcfce7 !important;
   border-color: #16a34a !important;
   color: #14532d !important;
 }
 
 .dark section[aria-label="Daftar barang yang perlu dibeli"] ~ button {
-  background: #052e2b !important;
+  background: rgba(16, 185, 129, 0.16) !important;
   border-color: #34d399 !important;
   color: #ecfdf5 !important;
 }

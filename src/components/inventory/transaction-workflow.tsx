@@ -2,9 +2,9 @@ import {
   ArrowLeft,
   Banknote,
   CheckCircle2,
+  Clock,
   CreditCard,
   FileText,
-  LayoutDashboard,
   Minus,
   Plus,
   Printer,
@@ -19,6 +19,7 @@ import { Capacitor } from '@capacitor/core'
 import { useNavigate } from 'react-router-dom'
 
 import { ScannerDialog } from '@/components/inventory/scanner-dialog'
+import { ProductCategoryBadge } from '@/components/shared/product-category-badge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -112,6 +113,7 @@ export function TransactionWorkflow({ scannerOpen, onScannerOpenChange, voiceOpe
   const [qrisFailure, setQrisFailure] = useState('')
   const [qrisImage, setQrisImage] = useState<{ paymentId: string; dataUrl: string } | null>(null)
   const [qrisTime, setQrisTime] = useState(0)
+  const [cashTendered, setCashTendered] = useState('')
   const [receiptOpen, setReceiptOpen] = useState(false)
   const [category, setCategory] = useState<TransactionCategory>('keluar')
   const [items, setItems] = useState<CartItem[]>([])
@@ -225,6 +227,7 @@ export function TransactionWorkflow({ scannerOpen, onScannerOpenChange, voiceOpe
       await finishCashTransaction()
       return
     }
+    setCashTendered('')
     setPaymentChoiceOpen(true)
   }
 
@@ -594,10 +597,10 @@ export function TransactionWorkflow({ scannerOpen, onScannerOpenChange, voiceOpe
       />
 
       <Dialog open={cartOpen} onOpenChange={open => { if (!submitLock.current && !qrisCreating) setCartOpen(open) }}>
-        <DialogContent className="max-h-[92vh] overflow-hidden border-white/12 bg-[#121827]/96 p-0 text-white shadow-2xl sm:max-w-3xl max-lg:top-auto max-lg:bottom-0 max-lg:left-0 max-lg:max-w-none max-lg:translate-x-0 max-lg:translate-y-0 max-lg:rounded-b-none max-lg:rounded-t-3xl">
+        <DialogContent className="max-h-[92vh] overflow-hidden border-white/12 bg-[#131c31]/98 p-0 text-white shadow-2xl sm:max-w-3xl max-lg:top-auto max-lg:bottom-0 max-lg:left-0 max-lg:max-w-none max-lg:translate-x-0 max-lg:translate-y-0 max-lg:rounded-b-none max-lg:rounded-t-3xl">
           <DialogHeader className="px-5 pt-5">
             <DialogTitle className="flex items-center gap-2 text-xl text-white">
-              <ShoppingCart className="size-5 text-cyan-200" />
+              <ShoppingCart className="size-5 text-blue-400" />
               Keranjang Transaksi
             </DialogTitle>
             <DialogDescription className="text-white/58">
@@ -605,23 +608,29 @@ export function TransactionWorkflow({ scannerOpen, onScannerOpenChange, voiceOpe
             </DialogDescription>
           </DialogHeader>
 
-          <div className="max-h-[58vh] space-y-3 overflow-y-auto px-5 py-4">
+          <div className="max-h-[56vh] space-y-3 overflow-y-auto px-5 py-4">
             {items.map((item) => (
               <div
                 key={item.product.id}
-                className="grid gap-3 rounded-xl border border-white/10 bg-white/[0.06] p-4 sm:grid-cols-[1fr_auto]"
+                className="grid gap-3 rounded-2xl border border-white/10 bg-white/[0.06] p-4 sm:grid-cols-[1fr_auto]"
               >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="truncate font-semibold text-white">{item.product.namaBarang}</h3>
-                    <Badge className="bg-cyan-300/15 text-cyan-100">{item.product.brand}</Badge>
+                <div className="flex min-w-0 items-start gap-3">
+                  <ProductCategoryBadge namaBarang={item.product.namaBarang} brand={item.product.brand} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="truncate font-semibold text-white">{item.product.namaBarang}</h3>
+                      <Badge className="bg-blue-400/18 text-blue-200">{item.product.brand}</Badge>
+                    </div>
+                    <p className="mt-0.5 font-mono text-xs text-white/54">{item.product.barcode}</p>
+                    <p className="mt-1.5 text-sm text-white/68">
+                      Stok {item.product.stok} · {formatCurrency(item.product.harga)}
+                    </p>
                   </div>
-                  <p className="mt-1 font-mono text-sm text-white/54">{item.product.barcode}</p>
-                  <p className="mt-2 text-sm text-white/64">
-                    Stok {item.product.stok} - {formatCurrency(item.product.harga)}
-                  </p>
                 </div>
-                <div className="flex items-center justify-between gap-3 sm:justify-end">
+                <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end sm:justify-between">
+                  <span className="font-mono text-sm font-bold text-emerald-400">
+                    {formatCurrency(item.product.harga * item.quantity)}
+                  </span>
                   <div className="flex items-center gap-2">
                     <Button
                       type="button"
@@ -650,16 +659,16 @@ export function TransactionWorkflow({ scannerOpen, onScannerOpenChange, voiceOpe
                     >
                       <Plus className="size-4" />
                     </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      className="text-rose-400 hover:bg-rose-400/12"
+                      onClick={() => removeItem(item.product.id)}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
                   </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    className="text-rose-200 hover:bg-rose-400/12 hover:text-rose-100"
-                    onClick={() => removeItem(item.product.id)}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
                 </div>
               </div>
             ))}
@@ -683,16 +692,12 @@ export function TransactionWorkflow({ scannerOpen, onScannerOpenChange, voiceOpe
                   </SelectContent>
                 </Select>}
               </div>
-              <div className="rounded-xl border border-emerald-300/20 bg-emerald-300/10 px-4 py-3 text-right">
-                <p className="text-xs text-emerald-100/70">Total</p>
-                <p className="font-mono text-2xl font-semibold text-emerald-100">{formatCurrency(total)}</p>
+              <div className="rounded-2xl border border-blue-400/25 bg-blue-500/12 px-4 py-3 text-right">
+                <p className="text-xs opacity-75">Total</p>
+                <p className="font-mono text-2xl font-bold">{formatCurrency(total)}</p>
               </div>
             </div>
-            <DialogFooter className="mx-0 mb-0 border-0 bg-transparent p-0">
-              <Button type="button" variant="outline" onClick={() => navigate(routes.dashboard)}>
-                <LayoutDashboard className="size-4" />
-                Ke Dashboard
-              </Button>
+            <DialogFooter className="mx-0 mb-0 gap-2 border-0 bg-transparent p-0">
               <Button type="button" variant="outline" onClick={() => onScannerOpenChange(true)}>
                 <ScanLine className="size-4" />
                 Tambah Transaksi
@@ -701,7 +706,7 @@ export function TransactionWorkflow({ scannerOpen, onScannerOpenChange, voiceOpe
                 type="button"
                 onClick={handleProcess}
                 disabled={processing || !items.length}
-                className="bg-emerald-300 text-slate-950 hover:bg-emerald-200"
+                className="v3-btn-primary bg-blue-600 text-white hover:bg-blue-500"
               >
                 <CreditCard className="size-4" />
                 {processing ? 'Memproses' : 'Proses'}
@@ -712,20 +717,61 @@ export function TransactionWorkflow({ scannerOpen, onScannerOpenChange, voiceOpe
       </Dialog>
 
       <Dialog open={paymentChoiceOpen} onOpenChange={open => { if (!processing) setPaymentChoiceOpen(open) }}>
-        <DialogContent className="border-white/12 bg-[#121827]/96 text-white shadow-2xl sm:max-w-lg">
+        <DialogContent className="border-white/12 bg-[#131c31]/98 text-white shadow-2xl sm:max-w-lg">
           <DialogHeader>
-            <div className="mb-2 flex size-12 items-center justify-center rounded-2xl bg-cyan-300/12 text-cyan-100"><CreditCard className="size-6" /></div>
+            <div className="mb-2 flex size-12 items-center justify-center rounded-2xl bg-blue-500/15 text-blue-400"><CreditCard className="size-6" /></div>
             <DialogTitle className="text-white">Pilih pembayaran</DialogTitle>
             <DialogDescription className="text-white/62">Total penjualan {formatCurrency(total)}. Pilih cara pembayaran pelanggan.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-2">
             <Button type="button" variant="outline" className="h-16 justify-start border-white/12 bg-white/[0.06] text-white" disabled={processing} onClick={() => void finishCashTransaction()}>
-              <Banknote className="size-5 text-emerald-200" /><span className="text-left"><strong className="block">Tunai</strong><small className="text-white/55">Konfirmasi uang diterima</small></span>
+              <Banknote className="size-5 text-emerald-500 dark:text-emerald-300" /><span className="text-left"><strong className="block">Tunai</strong><small className="opacity-70">Konfirmasi uang diterima</small></span>
             </Button>
-            <Button type="button" className="h-16 justify-start bg-cyan-300 text-slate-950 hover:bg-cyan-200" disabled={processing || qrisCreating || total > MAX_QRIS_AMOUNT} onClick={() => void handleCreateQrisPayment()}>
-              <QrCode className="size-5" /><span className="text-left"><strong className="block">QRIS</strong><small className="text-slate-800/70">Nominal sesuai total · maks. Rp10 juta</small></span>
+            <Button type="button" className="v3-btn-primary h-16 justify-start bg-blue-600 text-white hover:bg-blue-500" disabled={processing || qrisCreating || total > MAX_QRIS_AMOUNT} onClick={() => void handleCreateQrisPayment()}>
+              <QrCode className="size-5" /><span className="text-left"><strong className="block">QRIS</strong><small className="text-blue-100">Nominal sesuai total · maks. Rp10 juta</small></span>
             </Button>
           </div>
+          {(() => {
+            const paidNum = Number(cashTendered.replace(/\D/g, '')) || 0
+            const change = paidNum - total
+            return (
+              <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="cashTendered" className="text-xs opacity-75">Hitung kembalian tunai (opsional)</Label>
+                  <div className="flex gap-1.5">
+                    {[total, Math.ceil(total / 50000) * 50000, Math.ceil(total / 100000) * 100000]
+                      .filter((v, i, arr) => v > 0 && arr.indexOf(v) === i)
+                      .slice(0, 3)
+                      .map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setCashTendered(String(preset))}
+                          className="rounded-lg border border-white/15 px-2 py-1 text-[11px] font-semibold hover:border-blue-400"
+                        >
+                          {preset === total ? 'Pas' : `${Math.round(preset / 1000)}rb`}
+                        </button>
+                      ))}
+                  </div>
+                </div>
+                <div className="mt-2 flex items-center gap-2">
+                  <Input
+                    id="cashTendered"
+                    inputMode="numeric"
+                    placeholder="Uang diterima..."
+                    value={cashTendered}
+                    onChange={(event) => setCashTendered(event.target.value.replace(/\D/g, ''))}
+                    className="h-10 font-mono text-sm"
+                  />
+                  {paidNum > 0 && (
+                    <span className={change >= 0 ? 'shrink-0 font-mono text-sm font-bold text-emerald-500 dark:text-emerald-300' : 'shrink-0 font-mono text-sm font-bold text-rose-500 dark:text-rose-300'}>
+                      {change >= 0 ? `Kembali ${formatCurrency(change)}` : `Kurang ${formatCurrency(Math.abs(change))}`}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )
+          })()}
           <p className="text-xs leading-relaxed text-white/48">Pembayaran dapat dikonfirmasi manual setelah kasir mengecek GoPay Merchant, atau otomatis dari notifikasi merchant Android yang cocok nominalnya dengan satu QRIS aktif.</p>
           <DialogFooter><Button type="button" variant="outline" onClick={() => setPaymentChoiceOpen(false)}>Kembali ke keranjang</Button></DialogFooter>
         </DialogContent>
@@ -742,15 +788,26 @@ export function TransactionWorkflow({ scannerOpen, onScannerOpenChange, voiceOpe
           setQrisPaymentStatus('creating')
         }
       }}>
-        <DialogContent className="max-h-[94dvh] overflow-y-auto border-white/12 bg-[#121827]/96 text-white shadow-2xl sm:max-w-md">
+        <DialogContent className="max-h-[94dvh] overflow-y-auto border-white/12 bg-[#131c31]/98 text-white shadow-2xl sm:max-w-md">
           <DialogHeader>
-            <div className="mb-1 flex size-12 items-center justify-center rounded-2xl bg-cyan-300/12 text-cyan-100"><QrCode className="size-6" /></div>
+            <div className="mb-1 flex size-12 items-center justify-center rounded-2xl bg-blue-500/15 text-blue-400"><QrCode className="size-6" /></div>
             <DialogTitle className="text-white">QRIS pembayaran</DialogTitle>
             <DialogDescription className="text-white/62">Tunjukkan QR ini kepada pelanggan. Cek dana masuk di GoBiz sebelum menandai transaksi lunas.</DialogDescription>
           </DialogHeader>
-          {qrisPayment ? <div className="grid justify-items-center gap-3">
-            <p className="font-mono text-2xl font-bold text-emerald-100">{formatCurrency(qrisPayment.amount)}</p>
-            <p className="text-center text-sm text-white/75">Merchant: <strong className="text-white">{qrisPayment.merchantName}</strong></p>
+          {qrisPayment ? (() => {
+            const remainingMs = qrisTime > 0 ? Math.max(0, new Date(qrisPayment.expiresAt).getTime() - qrisTime) : 0
+            const remainingMins = Math.floor(remainingMs / 60000)
+            const remainingSecs = Math.floor((remainingMs % 60000) / 1000)
+            return <div className="grid justify-items-center gap-3">
+            <p className="font-mono text-2xl font-bold text-emerald-500 dark:text-emerald-200">{formatCurrency(qrisPayment.amount)}</p>
+            <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+              <p className="text-center text-sm text-white/75">Merchant: <strong className="text-white">{qrisPayment.merchantName}</strong></p>
+              {qrisPaymentStatus === 'pending' && remainingMs > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-blue-500/15 px-2.5 py-0.5 font-mono font-semibold text-blue-500 dark:text-blue-200">
+                  <Clock className="size-3" /> {String(remainingMins).padStart(2, '0')}:{String(remainingSecs).padStart(2, '0')}
+                </span>
+              )}
+            </div>
             <div className="flex min-h-64 w-full max-w-72 items-center justify-center rounded-2xl bg-white p-3">
               {qrisImage?.paymentId === qrisPayment.id ? <img src={qrisImage.dataUrl} alt={`QRIS dinamis ${formatCurrency(qrisPayment.amount)}`} className="aspect-square w-full" /> : <span role="status" className="text-sm text-slate-700">Menyiapkan QRIS…</span>}
             </div>
@@ -767,7 +824,7 @@ export function TransactionWorkflow({ scannerOpen, onScannerOpenChange, voiceOpe
             {qrisFailure && qrisPaymentStatus === 'pending' ? <p role="alert" className="text-xs text-rose-100">{qrisFailure}</p> : null}
             {qrisPaymentStatus === 'pending' && qrisTime >= new Date(qrisPayment.expiresAt).getTime() ? <p className="text-xs text-amber-100/75">Batas reservasi stok aplikasi terlewati. QR ini mungkin masih bisa dibayar; pastikan GoBiz sebelum transaksi pengganti.</p> : null}
             {!Capacitor.isNativePlatform() ? <p className="text-center text-xs text-white/45">Kecerahan otomatis hanya tersedia di APK Android.</p> : null}
-          </div> : null}
+          </div> })() : null}
           <DialogFooter>
             {qrisPaymentStatus === 'pending' || qrisPaymentStatus === 'expired'
               ? <Button type="button" disabled={qrisConfirming} onClick={() => void handleConfirmQrisPayment()}>

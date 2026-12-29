@@ -76,12 +76,12 @@ export function ReleaseNotesPrompt() {
 
   return (
     <Dialog open={open} onOpenChange={next => { if (!next) dismiss(); else setOpen(true) }}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto border-slate-200 bg-white text-slate-950 shadow-2xl dark:border-white/12 dark:bg-[#121827]/98 dark:text-white sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto border-slate-200 bg-white text-slate-950 shadow-2xl dark:border-white/12 dark:bg-[#131c31]/98 dark:text-white sm:max-w-lg">
         <DialogHeader>
-          <div className="mb-2 flex size-12 items-center justify-center rounded-2xl bg-violet-100 text-violet-700 dark:bg-violet-300/14 dark:text-violet-200" aria-hidden="true">
+          <div className="mb-2 flex size-12 items-center justify-center rounded-2xl bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300" aria-hidden="true">
             <Sparkles className="size-6" />
           </div>
-          <DialogTitle className="text-2xl text-slate-950 dark:text-white">🎉 Yang Baru di Inventory V2</DialogTitle>
+          <DialogTitle className="text-2xl text-slate-950 dark:text-white">🎉 Yang Baru di Inventory V3</DialogTitle>
           <DialogDescription className="text-base text-slate-600 dark:text-slate-300">
             Versi {version || 'terbaru'} · tampil satu kali di perangkat ini.
           </DialogDescription>
@@ -90,7 +90,7 @@ export function ReleaseNotesPrompt() {
         <div className="space-y-2" role="list" aria-label="Fitur baru versi ini">
           {(note?.summary ?? []).map(item => (
             <div key={item} role="listitem" className="flex gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.045]">
-              <span className="mt-1 size-2 shrink-0 rounded-full bg-cyan-700 dark:bg-cyan-300" aria-hidden="true" />
+              <span className="mt-1.5 size-2 shrink-0 rounded-full bg-blue-600 dark:bg-blue-400" aria-hidden="true" />
               <p className="text-sm leading-6 text-slate-700 dark:text-slate-200">{item}</p>
             </div>
           ))}
@@ -107,7 +107,7 @@ export function ReleaseNotesPrompt() {
           </Button>
           <Button
             type="button"
-            className="min-h-11 bg-cyan-700 text-white hover:bg-cyan-800 dark:bg-cyan-300 dark:text-slate-950 dark:hover:bg-cyan-200"
+            className="v3-btn-primary min-h-11 bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-500 dark:text-white dark:hover:bg-blue-400"
             onClick={seeAll}
           >
             Lihat Semua Update

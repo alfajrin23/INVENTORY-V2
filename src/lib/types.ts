@@ -17,6 +17,7 @@ export type Product = {
   namaBarang: string
   brand: string
   harga: number
+  hargaModal?: number | null
   stok: number
   barcode: string
   storeId: string
@@ -34,6 +35,7 @@ export type HistoryItem = {
   kategori: TransactionCategory
   jumlah: number
   harga: number
+  hargaModal?: number | null
   keterangan?: string
   storeId: string
   oleh?: string

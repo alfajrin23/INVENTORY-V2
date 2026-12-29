@@ -102,7 +102,66 @@ try {
   assert.equal(history[0].oleh, 'Cashier')
   const logs = (await db.query(`select actor_name from public.audit_logs where store_id=$1 order by created_at desc limit 1`, [store])).rows
   assert.equal(logs[0].actor_name, 'Cashier')
-  console.log('PASS: owner branch creation assigns the authenticated owner; managers and cashiers cannot create stores; employee roles, transaction limits, and audit attribution are enforced (no QRIS payment was confirmed).')
+
+  // Verify V3 optional harga_modal migration + passive history snapshot trigger
+  await db.exec('reset role;')
+  await db.exec(await readFile(new URL('../supabase/migrations/20261229120000_optional_harga_modal_profit.sql', import.meta.url), 'utf8'))
+  await db.exec(`set role authenticated; set request.jwt.claim.sub='${owner}';`)
+  const insertedNoCost = await db.query(
+    `insert into public.products(store_id,nama_barang,brand,harga,stok,barcode)
+     values($1,'Produk Tanpa Modal','Umum',25000,10,'NOMODAL-1') returning id, harga_modal`,
+    [store],
+  )
+  assert.equal(insertedNoCost.rows[0].harga_modal, null)
+
+  const insertedWithCost = await db.query(
+    `insert into public.products(store_id,nama_barang,brand,harga,harga_modal,stok,barcode)
+     values($1,'Dinamo Kipas 16"','Cosmos',85000,55000,6,'MODAL-1') returning id, harga_modal`,
+    [store],
+  )
+  assert.equal(Number(insertedWithCost.rows[0].harga_modal), 55000)
+
+  await assert.rejects(
+    db.query(
+      `insert into public.products(store_id,nama_barang,brand,harga,harga_modal,stok,barcode)
+       values($1,'Negatif','Umum',10000,-100,1,'NEG-1')`,
+      [store],
+    ),
+    /products_harga_modal_non_negative|check constraint/i,
+  )
+
+  const costProductId = insertedWithCost.rows[0].id
+  // Legacy update without harga_modal preserves existing cost
+  await db.query(
+    `select public.update_inventory_product($1,$2,$3,$4::jsonb)`,
+    [costProductId, store, 6, JSON.stringify({ nama_barang: 'Dinamo Kipas 16"', brand: 'Cosmos', harga: 90000, stok: 6, barcode: 'MODAL-1' })],
+  )
+  assert.equal(Number((await db.query(`select harga_modal from public.products where id=$1`, [costProductId])).rows[0].harga_modal), 55000)
+
+  // Updating harga_modal changes cost, and sales transaction auto-snapshots it via trigger
+  await db.query(
+    `select public.update_inventory_product($1,$2,$3,$4::jsonb)`,
+    [costProductId, store, 6, JSON.stringify({ nama_barang: 'Dinamo Kipas 16"', brand: 'Cosmos', harga: 90000, harga_modal: 60000, stok: 6, barcode: 'MODAL-1' })],
+  )
+  assert.equal(Number((await db.query(`select harga_modal from public.products where id=$1`, [costProductId])).rows[0].harga_modal), 60000)
+
+  await db.query(`select public.process_inventory_transaction($1,$2,'keluar',$3::jsonb)`, [
+    store,
+    '00000000-0000-4000-8000-000000000099',
+    JSON.stringify([{ productId: costProductId, quantity: 2 }]),
+  ])
+  const costSaleHistory = (await db.query(`select harga, harga_modal from public.history where product_id=$1 order by created_at desc limit 1`, [costProductId])).rows[0]
+  assert.equal(Number(costSaleHistory.harga), 90000)
+  assert.equal(Number(costSaleHistory.harga_modal), 60000)
+
+  // Clearing optional harga_modal back to null succeeds
+  await db.query(
+    `select public.update_inventory_product($1,$2,$3,$4::jsonb)`,
+    [costProductId, store, 4, JSON.stringify({ nama_barang: 'Dinamo Kipas 16"', brand: 'Cosmos', harga: 90000, harga_modal: null, stok: 4, barcode: 'MODAL-1' })],
+  )
+  assert.equal((await db.query(`select harga_modal from public.products where id=$1`, [costProductId])).rows[0].harga_modal, null)
+
+  console.log('PASS: owner branch creation assigns the authenticated owner; managers and cashiers cannot create stores; employee roles, transaction limits, audit attribution, and optional harga_modal profit snapshots are enforced (no QRIS payment was confirmed).')
 } finally {
   await db.close()
 }

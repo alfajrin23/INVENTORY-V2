@@ -17,6 +17,10 @@ function applyTheme(next: ThemeMode) {
   document.documentElement.classList.toggle('dark', next === 'dark')
   document.documentElement.classList.toggle('light', next === 'light')
   localStorage.setItem(THEME_KEY, next)
+  const themeMeta = document.querySelector('meta[name="theme-color"]')
+  if (themeMeta) {
+    themeMeta.setAttribute('content', next === 'dark' ? '#0B1120' : '#F6F8FC')
+  }
 }
 
 export function useThemeMode() {

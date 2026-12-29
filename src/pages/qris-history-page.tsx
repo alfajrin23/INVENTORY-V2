@@ -1,5 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, ListFilter, RefreshCw, QrCode, Search } from 'lucide-react'
+import {
+  Activity,
+  BarChart3,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Eye,
+  EyeOff,
+  ListFilter,
+  QrCode,
+  RefreshCw,
+  Search,
+} from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -12,6 +25,7 @@ import { useToast } from '@/hooks/use-toast'
 import { formatCurrency } from '@/lib/format'
 import { demoEnabled, supabase } from '@/lib/supabase'
 import type { StoreRecord } from '@/lib/types'
+import { cn } from '@/lib/utils'
 
 type QrisPayment = {
   id: string
@@ -29,21 +43,23 @@ type QrisPayment = {
 const wibOffset = 7 * 60 * 60 * 1000
 const monthFormatter = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' })
 
-function currentQrisMonth(now = new Date()) {
+function qrisMonthForOffset(monthOffset = 0, now = new Date()) {
   const wib = new Date(now.getTime() + wibOffset)
   const year = wib.getUTCFullYear()
-  const month = wib.getUTCMonth()
+  const month = wib.getUTCMonth() + monthOffset
+  const startUtcMs = Date.UTC(year, month, 1) - wibOffset
+  const endUtcMs = Date.UTC(year, month + 1, 1) - wibOffset
   return {
-    label: monthFormatter.format(now),
-    start: new Date(Date.UTC(year, month, 1) - wibOffset).toISOString(),
-    end: new Date(Date.UTC(year, month + 1, 1) - wibOffset).toISOString(),
+    label: monthFormatter.format(new Date(startUtcMs + wibOffset)),
+    start: new Date(startUtcMs).toISOString(),
+    end: new Date(endUtcMs).toISOString(),
   }
 }
 
 async function loadMonthlyRevenue(
   client: NonNullable<typeof supabase>,
   storeId: string,
-  period: ReturnType<typeof currentQrisMonth>,
+  period: ReturnType<typeof qrisMonthForOffset>,
 ) {
   let amount = 0
   let count = 0
@@ -71,15 +87,15 @@ async function loadMonthlyRevenue(
 
 function paymentState(payment: QrisPayment) {
   if (payment.status === 'pending' && new Date(payment.expires_at).getTime() <= Date.now()) {
-    return { label: 'Batas reservasi lewat · cek GoBiz', tone: 'border-amber-300/25 bg-amber-300/10 text-amber-100' }
+    return { label: 'Batas reservasi lewat · cek GoBiz', tone: 'border-amber-400/30 bg-amber-400/14 text-amber-700 dark:text-amber-200' }
   }
   const states = {
-    creating: { label: 'Menyiapkan QR', tone: 'border-cyan-300/25 bg-cyan-300/10 text-cyan-100' },
-    pending: { label: 'Menunggu pembayaran', tone: 'border-amber-300/25 bg-amber-300/10 text-amber-100' },
-    paid: { label: 'Lunas', tone: 'border-emerald-300/25 bg-emerald-300/10 text-emerald-100' },
-    expired: { label: 'Batas reservasi lewat · cek GoBiz', tone: 'border-amber-300/25 bg-amber-300/10 text-amber-100' },
-    failed: { label: 'Gagal menyiapkan QR', tone: 'border-rose-300/25 bg-rose-300/10 text-rose-100' },
-    inventory_error: { label: 'Dana dikonfirmasi · stok perlu ditinjau', tone: 'border-orange-300/25 bg-orange-300/10 text-orange-100' },
+    creating: { label: 'Menyiapkan QR', tone: 'border-blue-400/30 bg-blue-400/14 text-blue-700 dark:text-blue-200' },
+    pending: { label: 'Menunggu pembayaran', tone: 'border-amber-400/30 bg-amber-400/14 text-amber-700 dark:text-amber-200' },
+    paid: { label: 'Lunas', tone: 'border-emerald-400/30 bg-emerald-400/14 text-emerald-700 dark:text-emerald-200' },
+    expired: { label: 'Batas reservasi lewat · cek GoBiz', tone: 'border-amber-400/30 bg-amber-400/14 text-amber-700 dark:text-amber-200' },
+    failed: { label: 'Gagal menyiapkan QR', tone: 'border-rose-400/30 bg-rose-400/14 text-rose-700 dark:text-rose-200' },
+    inventory_error: { label: 'Dana dikonfirmasi · stok perlu ditinjau', tone: 'border-orange-400/30 bg-orange-400/14 text-orange-700 dark:text-orange-200' },
   }
   return states[payment.status]
 }
@@ -98,7 +114,8 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
   const { showToast } = useToast()
   const activeStoreId = activeStore?.id
   const [payments, setPayments] = useState<QrisPayment[]>([])
-  const [period, setPeriod] = useState(currentQrisMonth)
+  const [monthOffset, setMonthOffset] = useState(0)
+  const [period, setPeriod] = useState(() => qrisMonthForOffset(0))
   const [monthlyResult, setMonthlyResult] = useState<{
     monthStart: string
     revenue: Awaited<ReturnType<typeof loadMonthlyRevenue>> | null
@@ -114,13 +131,16 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
   const [dateTo, setDateTo] = useState('')
   const [sortOrder, setSortOrder] = useState('newest')
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const [hideTotal, setHideTotal] = useState(false)
+  const [copiedTf, setCopiedTf] = useState(false)
+  const [selectedWeek, setSelectedWeek] = useState<number | null>(null)
   const hasAdvancedFilters = Boolean(dateFrom || dateTo || sortOrder !== 'newest')
 
-  const refresh = useCallback(async (showSpinner = true) => {
+  const refresh = useCallback(async (showSpinner = true, targetOffset = monthOffset) => {
     const client = supabase
     if (!activeStoreId || !client || isDemo || demoEnabled) return
     const requestId = ++refreshId.current
-    const month = currentQrisMonth()
+    const month = qrisMonthForOffset(targetOffset)
     setPeriod(previous => previous.start === month.start ? previous : month)
     if (showSpinner) setLoading(true)
     const history = async () => {
@@ -146,7 +166,73 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
         if (requestId === refreshId.current) setMonthlyResult({ monthStart: month.start, revenue: result })
       })
     await Promise.all([history(), revenue])
-  }, [activeStoreId, isDemo])
+  }, [activeStoreId, isDemo, monthOffset])
+
+  const changeMonth = (delta: number) => {
+    const nextOffset = Math.min(0, monthOffset + delta)
+    if (nextOffset === monthOffset) return
+    setMonthOffset(nextOffset)
+    setSelectedWeek(null)
+    void refresh(false, nextOffset)
+  }
+
+  // Client-side visual analytics derived purely from loaded payments for the selected WIB month (zero extra queries)
+  const monthVisuals = useMemo(() => {
+    const startMs = new Date(period.start).getTime()
+    const endMs = new Date(period.end).getTime()
+    const weeks = [
+      { label: 'Mg 1', range: '1–7', amount: 0, count: 0 },
+      { label: 'Mg 2', range: '8–14', amount: 0, count: 0 },
+      { label: 'Mg 3', range: '15–21', amount: 0, count: 0 },
+      { label: 'Mg 4', range: '22–Akhir', amount: 0, count: 0 },
+    ]
+    let autoCount = 0
+    let manualCount = 0
+
+    for (const payment of payments) {
+      if (payment.status !== 'paid' && payment.status !== 'inventory_error') continue
+      const paidRef = payment.paid_at ?? payment.created_at
+      const paidMs = new Date(paidRef).getTime()
+      if (paidMs < startMs || paidMs >= endMs) continue
+      const dayOfMonth = new Date(paidMs + wibOffset).getUTCDate()
+      const weekIndex = Math.min(3, Math.floor((dayOfMonth - 1) / 7))
+      weeks[weekIndex].amount += Number(payment.gross_amount)
+      weeks[weekIndex].count += 1
+      if (payment.confirmation_source === 'notification' || payment.confirmation_source === 'provider') autoCount += 1
+      else manualCount += 1
+    }
+
+    const maxWeekAmount = Math.max(...weeks.map(week => week.amount), 1)
+    const totalTracked = autoCount + manualCount
+    const autoPct = totalTracked > 0 ? Math.round((autoCount / totalTracked) * 100) : 0
+
+    return { weeks, maxWeekAmount, autoCount, manualCount, totalTracked, autoPct }
+  }, [payments, period.end, period.start])
+
+  const copyTransferAmount = async () => {
+    const amount = currentMonthlyResult?.revenue?.amount
+    if (amount === undefined || amount === null) return
+    const rawDigits = String(Math.round(amount))
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(rawDigits)
+      } else {
+        const helper = document.createElement('textarea')
+        helper.value = rawDigits
+        helper.style.position = 'fixed'
+        helper.style.opacity = '0'
+        document.body.appendChild(helper)
+        helper.select()
+        document.execCommand('copy')
+        helper.remove()
+      }
+      setCopiedTf(true)
+      showToast(`Nominal TF ${formatCurrency(amount)} (${rawDigits}) disalin`, 'success')
+      window.setTimeout(() => setCopiedTf(false), 2200)
+    } catch {
+      showToast('Gagal menyalin nominal transfer', 'error')
+    }
+  }
 
   const filteredPayments = useMemo(() => {
     const normalizedSearch = search.toLocaleLowerCase('id-ID').replace(/[\s./,_-]+/g, '')
@@ -190,6 +276,7 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
     setSortOrder('newest')
   }
 
+  // PROTECTED INVARIANT: QRIS confirmation RPC call unchanged
   const confirmPayment = async (payment: QrisPayment) => {
     const client = supabase
     if (!client || confirmingId) return
@@ -226,12 +313,12 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
   }, [refresh])
 
   useEffect(() => {
-    if (!activeStoreId || isDemo) return
+    if (!activeStoreId || isDemo || monthOffset !== 0) return
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible' && currentQrisMonth().start !== period.start) void refresh(false)
+      if (document.visibilityState === 'visible' && qrisMonthForOffset(0).start !== period.start) void refresh(false, 0)
     }, 60_000)
     return () => window.clearInterval(timer)
-  }, [activeStoreId, isDemo, period.start, refresh])
+  }, [activeStoreId, isDemo, monthOffset, period.start, refresh])
 
   useEffect(() => {
     const client = supabase
@@ -245,34 +332,155 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
   }, [activeStoreId, refresh])
 
   const canLoadHistory = Boolean(activeStore && !isDemo && !demoEnabled && supabase)
+  const confirmedSummary = currentMonthlyResult?.revenue ?? null
+  const avgPerTransaction = confirmedSummary && confirmedSummary.count > 0
+    ? Math.round(confirmedSummary.amount / confirmedSummary.count)
+    : 0
 
   return <div className="space-y-4">
     <div className="flex items-center justify-between gap-3">
-      <h1 className="text-2xl font-bold text-white sm:text-3xl lg:text-4xl">Riwayat Transaksi QRIS</h1>
+      <div className="min-w-0">
+        <h1 className="text-2xl font-bold text-white sm:text-3xl lg:text-4xl">Riwayat Transaksi QRIS</h1>
+        <p className="mt-0.5 text-xs text-white/60 sm:text-sm">Rekap bulanan untuk transfer akhir bulan &amp; verifikasi transaksi.</p>
+      </div>
       <Button type="button" variant="outline" className="h-11 w-11 shrink-0 sm:w-auto" onClick={() => void refresh()} disabled={loading || !canLoadHistory}>
         <RefreshCw aria-hidden="true" className={`size-4 ${loading && canLoadHistory ? 'animate-spin' : ''}`} />
         <span className="sr-only sm:not-sr-only">Muat ulang</span>
       </Button>
     </div>
 
-    {canLoadHistory ? <section aria-labelledby="qris-revenue-title" className="rounded-xl border border-white/12 bg-white/[0.075] px-4 py-4 sm:px-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="qris-revenue-title" className="text-sm font-medium text-white">Total pendapatan QRIS</h2>
-        <p className="text-xs font-medium text-white/65">{period.label} · WIB</p>
-      </div>
-      <div className="mt-2" role="status" aria-live="polite">
-        {currentMonthlyResult?.revenue ? <>
-          <p className="break-words text-3xl font-semibold tracking-tight text-white tabular-nums sm:text-4xl">
-            {formatCurrency(currentMonthlyResult.revenue.amount)}
-          </p>
-          <p className="mt-1 text-xs text-white/65">
-            {currentMonthlyResult.revenue.count.toLocaleString('id-ID')} pembayaran {isCashier ? 'Anda ' : ''}terkonfirmasi
-          </p>
-        </> : <p className="min-h-11 content-center text-sm text-white/70">
-          {currentMonthlyResult ? 'Total gagal dimuat. Coba muat ulang.' : 'Memuat total pendapatan…'}
-        </p>}
-      </div>
-    </section> : null}
+    {canLoadHistory ? (
+      <section
+        aria-labelledby="qris-revenue-title"
+        className="qris-hero-card relative overflow-hidden rounded-[22px] bg-gradient-to-br from-[#1d4ed8] via-[#1d5eff] to-[#2563eb] p-4 text-white shadow-[0_14px_32px_rgba(29,78,216,0.28)] sm:p-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 id="qris-revenue-title" className="v3-preserve-color text-sm font-semibold text-blue-100">Total pendapatan QRIS</h2>
+            <p className="v3-preserve-color mt-0.5 text-xs font-medium text-blue-100/85">{period.label} · WIB</p>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              aria-label="Bulan sebelumnya"
+              onClick={() => changeMonth(-1)}
+              className="v3-preserve-color flex size-9 min-h-9 min-w-9 items-center justify-center rounded-xl bg-white/15 text-white transition hover:bg-white/25"
+            >
+              <ChevronLeft className="size-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="Bulan berikutnya"
+              disabled={monthOffset >= 0}
+              onClick={() => changeMonth(1)}
+              className="v3-preserve-color flex size-9 min-h-9 min-w-9 items-center justify-center rounded-xl bg-white/15 text-white transition hover:bg-white/25 disabled:opacity-40"
+            >
+              <ChevronRight className="size-4" />
+            </button>
+            <button
+              type="button"
+              aria-label={hideTotal ? 'Tampilkan total QRIS' : 'Sembunyikan total QRIS'}
+              onClick={() => setHideTotal(v => !v)}
+              className="v3-preserve-color flex size-9 min-h-9 min-w-9 items-center justify-center rounded-xl bg-white/15 text-white transition hover:bg-white/25"
+            >
+              {hideTotal ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-3" role="status" aria-live="polite">
+          {confirmedSummary ? (
+            <>
+              <p className="v3-preserve-color break-words text-3xl font-bold tracking-tight text-white tabular-nums sm:text-4xl">
+                {hideTotal ? 'Rp •••••••' : formatCurrency(confirmedSummary.amount)}
+              </p>
+              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                <p className="v3-preserve-color text-xs text-blue-100/90">
+                  {confirmedSummary.count.toLocaleString('id-ID')} pembayaran {isCashier ? 'Anda ' : ''}terkonfirmasi
+                  {avgPerTransaction > 0 && !hideTotal ? ` · rata-rata ${formatCurrency(avgPerTransaction)}` : ''}
+                </p>
+              </div>
+              <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void copyTransferAmount()}
+                  className="v3-preserve-color inline-flex min-h-10 items-center gap-2 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-[#1d4ed8] shadow-sm transition hover:bg-blue-50"
+                >
+                  {copiedTf ? <Check className="size-4 text-emerald-600" /> : <Copy className="size-4" />}
+                  {copiedTf ? 'Nominal Tersalin' : 'Salin Nominal TF'}
+                </button>
+                <span className="v3-preserve-color text-xs text-blue-100/85">Siap untuk rekap transfer akhir bulan</span>
+              </div>
+            </>
+          ) : (
+            <p className="v3-preserve-color min-h-11 content-center text-sm text-blue-100">
+              {currentMonthlyResult ? 'Total gagal dimuat. Coba muat ulang.' : 'Memuat total pendapatan…'}
+            </p>
+          )}
+        </div>
+      </section>
+    ) : null}
+
+    {/* Weekly QRIS Breakdown Visualization (read-only from loaded payments) */}
+    {canLoadHistory && monthVisuals.totalTracked > 0 ? (
+      <GlassPanel glow="none" className="p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <BarChart3 className="size-4 text-blue-500" />
+            <h2 className="text-sm font-bold text-white">Visualisasi QRIS per Minggu ({period.label})</h2>
+          </div>
+          <span className="text-xs text-white/60">
+            Otomatis {monthVisuals.autoPct}% · Manual {100 - monthVisuals.autoPct}%
+          </span>
+        </div>
+
+        <div className="mt-4 grid grid-cols-4 gap-2" role="group" aria-label="Grafik mingguan QRIS">
+          {monthVisuals.weeks.map((week, index) => {
+            const heightPct = week.amount > 0 ? Math.max(14, Math.round((week.amount / monthVisuals.maxWeekAmount) * 100)) : 6
+            const active = selectedWeek === index
+            return (
+              <button
+                key={week.label}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setSelectedWeek(active ? null : index)}
+                className={cn(
+                  'flex flex-col items-center gap-1.5 rounded-xl border p-2 transition',
+                  active
+                    ? 'border-blue-500 bg-blue-500/12'
+                    : 'border-white/10 bg-white/[0.04] hover:border-blue-400/40',
+                )}
+              >
+                <div className="flex h-20 w-full items-end justify-center px-2">
+                  <span
+                    className={cn(
+                      'block w-full rounded-t-lg transition-all',
+                      active || week.amount > 0 ? 'bg-gradient-to-t from-blue-600 to-sky-400' : 'bg-slate-400/30',
+                    )}
+                    style={{ height: `${heightPct}%` }}
+                  />
+                </div>
+                <span className="text-xs font-bold">{week.label}</span>
+                <span className="text-[11px] opacity-65">{week.count} trx</span>
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-xs">
+          <span className="opacity-75">
+            {selectedWeek !== null
+              ? `${monthVisuals.weeks[selectedWeek].label} (tgl ${monthVisuals.weeks[selectedWeek].range}) · ${monthVisuals.weeks[selectedWeek].count} transaksi`
+              : `Konfirmasi otomatis: ${monthVisuals.autoCount} · manual: ${monthVisuals.manualCount}`}
+          </span>
+          {selectedWeek !== null && (
+            <strong className="font-mono text-sm font-bold">
+              {hideTotal ? 'Rp •••••' : formatCurrency(monthVisuals.weeks[selectedWeek].amount)}
+            </strong>
+          )}
+        </div>
+      </GlassPanel>
+    ) : null}
 
     {canLoadHistory ? <GlassPanel glow="none" className="p-3 sm:p-4">
       <div className="flex items-center gap-2">
@@ -332,16 +540,16 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
 
     {!activeStore ? <GlassPanel className="p-6 text-sm text-white/65">Pilih toko untuk melihat riwayat QRIS.</GlassPanel>
       : !canLoadHistory ? <GlassPanel className="p-6 text-sm text-white/65">
-        Riwayat pembayaran asli tersedia setelah aplikasi terhubung ke Supabase.
+        Riwayat pembayaran asli &amp; rekap transfer QRIS bulanan tersedia setelah aplikasi terhubung ke Supabase.
       </GlassPanel>
       : error ? <GlassPanel className="border-rose-300/20 p-6 text-sm text-rose-100" role="alert">{error}</GlassPanel>
       : loading && !payments.length ? <GlassPanel className="p-6 text-sm text-white/65" role="status">Memuat riwayat QRIS…</GlassPanel>
       : !payments.length ? <GlassPanel className="p-8 text-center text-white/65">
-        <QrCode className="mx-auto mb-3 size-8 text-cyan-200" />
+        <QrCode className="mx-auto mb-3 size-8 text-blue-400" />
         Belum ada transaksi QRIS untuk {activeStore.name}.
       </GlassPanel>
       : !filteredPayments.length ? <GlassPanel className="p-8 text-center text-white/65">
-        <Search aria-hidden="true" className="mx-auto mb-3 size-8 text-cyan-200" />
+        <Search aria-hidden="true" className="mx-auto mb-3 size-8 text-blue-400" />
         Tidak ada transaksi QRIS yang cocok dengan pencarian atau filter tanggal.
       </GlassPanel>
       : <div className="grid gap-3">
@@ -356,8 +564,8 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
                 <Badge className={state.tone}>{state.label}</Badge>
               </div>
               <p className="mt-1 text-xs text-white/55">Dibuat {dateLabel(payment.created_at)}{payment.paid_at ? ` · Lunas ${dateLabel(payment.paid_at)}` : ''}</p>
-              {payment.confirmation_source ? <p className="mt-1 text-xs text-cyan-100/65">Konfirmasi: {payment.confirmation_source === 'notification' ? 'Otomatis dari notifikasi' : payment.confirmation_source === 'manual' ? 'Manual setelah cek GoPay Merchant' : 'Provider'}</p> : null}
-              {payment.failure_reason ? <p className="mt-2 flex items-start gap-1.5 text-xs text-rose-100/85"><Activity className="mt-0.5 size-3 shrink-0" />{payment.failure_reason}</p> : null}
+              {payment.confirmation_source ? <p className="mt-1 text-xs text-blue-400">Konfirmasi: {payment.confirmation_source === 'notification' ? 'Otomatis dari notifikasi' : payment.confirmation_source === 'manual' ? 'Manual setelah cek GoPay Merchant' : 'Provider'}</p> : null}
+              {payment.failure_reason ? <p className="mt-2 flex items-start gap-1.5 text-xs text-rose-400"><Activity className="mt-0.5 size-3 shrink-0" />{payment.failure_reason}</p> : null}
             </div>
             <p className="font-mono text-lg font-semibold text-white">{formatCurrency(Number(payment.gross_amount))}</p>
             {canConfirm ? <Button type="button" variant={payment.status === 'inventory_error' ? 'outline' : 'default'}
@@ -369,7 +577,7 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
       </div>}
 
     <Dialog open={completedAmount !== null} onOpenChange={open => { if (!open) setCompletedAmount(null) }}>
-      <DialogContent className="border-white/12 bg-[#121827]/96 text-white shadow-2xl sm:max-w-md">
+      <DialogContent className="border-white/12 bg-[#131c31]/98 text-white shadow-2xl sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-white">Transaksi selesai</DialogTitle>
           <DialogDescription className="text-white/62">

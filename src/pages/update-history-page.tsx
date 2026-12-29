@@ -54,7 +54,7 @@ export function UpdateHistoryPage() {
         </p>
       </section>
 
-      <section className="space-y-3" aria-label="Riwayat versi Inventory V2">
+      <section className="space-y-3" aria-label="Riwayat versi Inventory V3">
         {releases.map((release, index) => (
           <article
             key={`${release.version}-${release.publishedAt}`}

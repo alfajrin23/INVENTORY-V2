@@ -63,18 +63,18 @@ test('release notes appears once per installed version and appears again when ve
   })
   await page.goto('/')
 
-  const whatsNew = page.getByRole('dialog').filter({ hasText: 'Yang Baru di Inventory V2' })
+  const whatsNew = page.getByRole('dialog').filter({ hasText: 'Yang Baru di Inventory V3' })
   await expect(whatsNew).toBeVisible()
   await whatsNew.getByRole('button', { name: 'Mengerti' }).click()
   await expect.poll(() => page.evaluate(() => localStorage.getItem('ab:last-seen-release-notes-version:v1'))).toBe(packageInfo.version)
 
   await page.reload()
   await page.waitForTimeout(1200)
-  await expect(page.getByRole('dialog').filter({ hasText: 'Yang Baru di Inventory V2' })).toHaveCount(0)
+  await expect(page.getByRole('dialog').filter({ hasText: 'Yang Baru di Inventory V3' })).toHaveCount(0)
 
   await page.evaluate(() => localStorage.setItem('ab:last-seen-release-notes-version:v1', '0.9.0'))
   await page.reload()
-  await expect(page.getByRole('dialog').filter({ hasText: 'Yang Baru di Inventory V2' })).toBeVisible()
+  await expect(page.getByRole('dialog').filter({ hasText: 'Yang Baru di Inventory V3' })).toBeVisible()
 })
 
 test('revenue period buttons never overlap from 320px through desktop', async ({ page }) => {

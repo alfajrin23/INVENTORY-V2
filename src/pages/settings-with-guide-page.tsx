@@ -34,14 +34,14 @@ export function SettingsWithGuidePage() {
 
       <Link
         to={routes.updates}
-        className="flex min-h-16 items-center justify-between gap-3 rounded-2xl border border-violet-300/15 bg-violet-300/[0.06] p-4 outline-none transition hover:bg-violet-300/[0.1] focus-visible:ring-2 focus-visible:ring-violet-200"
+        className="flex min-h-16 items-center justify-between gap-3 rounded-[20px] border border-blue-500/20 bg-blue-500/[0.08] p-4 outline-none transition hover:bg-blue-500/[0.12] focus-visible:ring-2 focus-visible:ring-blue-400"
         aria-label="Pembaruan Aplikasi dan Yang Baru"
       >
         <span className="flex min-w-0 items-center gap-3">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-violet-300/12 text-violet-100"><Sparkles className="size-5" /></span>
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-blue-500/15 text-blue-600 dark:text-blue-300"><Sparkles className="size-5" /></span>
           <span className="min-w-0">
-            <strong className="block text-white">Pembaruan Aplikasi / Yang Baru</strong>
-            <small className="mt-0.5 block text-white/52">Versi saat ini, update terbaru, dan riwayat perubahan</small>
+            <strong className="block text-sm font-bold text-white">Pembaruan Aplikasi / Yang Baru</strong>
+            <small className="mt-0.5 block text-xs text-white/58">Catatan rilis Inventory V3 &amp; riwayat perubahan</small>
           </span>
         </span>
         <ChevronRight className="size-5 shrink-0 text-white/45" />
@@ -55,7 +55,7 @@ export function SettingsWithGuidePage() {
             <span><strong>Panduan Penggunaan</strong><small>Tur visual tombol, fitur, Voice AI, scanner, laporan & PDF</small></span>
             <ChevronRight size={17} />
           </button>
-          <button type="button" className="settings-row" aria-label="Panduan Aplikasi" onClick={() => setAppGuideOpen(true)}>
+          <button type="button" className="settings-row" aria-label="Panduan aplikasi" onClick={() => setAppGuideOpen(true)}>
             <span className="settings-icon incoming"><BookOpenCheck /></span>
             <span><strong>Panduan aplikasi</strong><small>Cara pakai search, scanner, grafik, voice, dan laporan</small></span>
             <ChevronRight size={17} />
@@ -71,7 +71,7 @@ export function SettingsWithGuidePage() {
           </span>
           <ChevronRight className="size-4 text-white/48" />
         </button>
-        <button type="button" aria-label="Panduan Aplikasi" onClick={() => setAppGuideOpen(true)} className="flex w-full items-center justify-between rounded-xl px-4 py-4 text-left transition hover:bg-white/[0.07]">
+        <button type="button" aria-label="Panduan aplikasi" onClick={() => setAppGuideOpen(true)} className="flex w-full items-center justify-between rounded-xl px-4 py-4 text-left transition hover:bg-white/[0.07]">
           <span className="flex items-center gap-3">
             <span className="flex size-11 items-center justify-center rounded-2xl bg-emerald-300/12 text-emerald-100"><BookOpenCheck className="size-5" /></span>
             <span><span className="block font-semibold text-white">Panduan aplikasi</span><span className="text-sm text-white/52">Search, scanner, grafik, voice, laporan</span></span>

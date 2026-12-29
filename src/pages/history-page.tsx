@@ -6,6 +6,7 @@ import { ScannerDialog } from '@/components/inventory/scanner-dialog'
 import { TransactionActions, TransactionRevisionDialog, type RevisionAction } from '@/components/inventory/transaction-revision-dialog'
 import { EmptyState, ErrorState, TableSkeleton } from '@/components/shared/data-state'
 import { GlassPanel } from '@/components/shared/glass-panel'
+import { ProductCategoryBadge } from '@/components/shared/product-category-badge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -24,12 +25,25 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useInventory } from '@/hooks/use-inventory'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { useToast } from '@/hooks/use-toast'
-import { dateTimeLabel, formatCurrency, matchProduct, toInputDate } from '@/lib/format'
+import { isQrisHistoryItem } from '@/lib/analytics'
+import { dateLabel, dateTimeLabel, formatCurrency, matchProduct, toInputDate } from '@/lib/format'
 import type { HistoryItem, Product, TransactionCategory } from '@/lib/types'
 
 type CategoryFilter = 'semua' | TransactionCategory
 
 const HISTORY_PER_PAGE = 40
+
+function dayGroupHeading(isoDate: string) {
+  const target = toInputDate(new Date(isoDate))
+  const now = new Date()
+  const today = toInputDate(now)
+  const yesterdayDate = new Date(now)
+  yesterdayDate.setDate(now.getDate() - 1)
+  const yesterday = toInputDate(yesterdayDate)
+  if (target === today) return 'Hari ini'
+  if (target === yesterday) return 'Kemarin'
+  return dateLabel(isoDate)
+}
 
 export function HistoryPage() {
   const [searchParams] = useSearchParams()
@@ -59,7 +73,9 @@ export function HistoryPage() {
       const matchesSearch =
         !normalized ||
         item.namaBarang.toLocaleLowerCase('id-ID').includes(normalized) ||
-        item.brand.toLocaleLowerCase('id-ID').includes(normalized)
+        item.brand.toLocaleLowerCase('id-ID').includes(normalized) ||
+        item.barcode.toLocaleLowerCase('id-ID').includes(normalized) ||
+        (item.keterangan ?? '').toLocaleLowerCase('id-ID').includes(normalized)
 
       return matchesCategory && matchesSearch
     })
@@ -71,6 +87,20 @@ export function HistoryPage() {
     () => filteredHistory.slice(visiblePage * HISTORY_PER_PAGE, (visiblePage + 1) * HISTORY_PER_PAGE),
     [filteredHistory, visiblePage],
   )
+
+  const groupedMobileHistory = useMemo(() => {
+    const groups: Array<{ label: string; items: HistoryItem[] }> = []
+    for (const item of visibleHistory) {
+      const label = dayGroupHeading(item.tanggal)
+      const last = groups[groups.length - 1]
+      if (last && last.label === label) {
+        last.items.push(item)
+      } else {
+        groups.push({ label, items: [item] })
+      }
+    }
+    return groups
+  }, [visibleHistory])
 
   useEffect(() => { setPage(0) }, [search, categoryFilter])
 
@@ -165,18 +195,49 @@ export function HistoryPage() {
 
   return (
     <div className="history-page space-y-5">
-      <div className="mobile-history-heading lg:hidden"><div className="mobile-page-heading"><div><h1>History</h1><p>Semua pergerakan, satu tempat.</p></div><button type="button" aria-label="Tambah transaksi" onClick={() => openTransactionForm('masuk')}><Plus size={20} /></button></div><div className="mobile-filter-row" role="group" aria-label="Filter history">{([['semua', 'Semua'], ['masuk', 'Masuk'], ['keluar', 'Keluar']] as const).map(([value, label]) => <button key={value} className={categoryFilter === value ? 'selected' : ''} aria-pressed={categoryFilter === value} onClick={() => setCategoryFilter(value)}>{label}</button>)}</div><p className="mobile-section-eyebrow">TERBARU · {filteredHistory.length} TRANSAKSI</p></div>
+      <div className="mobile-history-heading lg:hidden">
+        <div className="mobile-page-heading">
+          <div>
+            <h1>History</h1>
+            <p>Semua mutasi stok masuk &amp; keluar.</p>
+          </div>
+          <button type="button" aria-label="Tambah transaksi" onClick={() => openTransactionForm('masuk')}><Plus size={20} /></button>
+        </div>
+
+        <div className="mobile-search mb-3">
+          <Search size={18} />
+          <input
+            aria-label="Cari riwayat transaksi"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Cari barang, brand, atau keterangan"
+          />
+          {search && (
+            <button type="button" aria-label="Bersihkan pencarian riwayat" onClick={() => setSearch('')}>
+              <X size={16} />
+            </button>
+          )}
+        </div>
+
+        <div className="mobile-filter-row" role="group" aria-label="Filter history">
+          {([['semua', 'Semua'], ['masuk', 'Masuk'], ['keluar', 'Keluar']] as const).map(([value, label]) => (
+            <button key={value} className={categoryFilter === value ? 'selected' : ''} aria-pressed={categoryFilter === value} onClick={() => setCategoryFilter(value)}>{label}</button>
+          ))}
+        </div>
+        <p className="mobile-section-eyebrow">TERBARU · {filteredHistory.length} TRANSAKSI</p>
+      </div>
+
       <div className="hidden flex-col gap-4 lg:flex lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-sm text-cyan-100/70">Mutasi Stok</p>
+          <p className="text-sm text-blue-400">Mutasi Stok</p>
           <h1 className="mt-1 text-3xl font-bold text-white lg:text-4xl">History Barang</h1>
         </div>
         <div className="hidden gap-2 lg:flex">
-          <Button type="button" onClick={() => openTransactionForm('masuk')} className="bg-emerald-300 text-slate-950 hover:bg-emerald-200">
+          <Button type="button" onClick={() => openTransactionForm('masuk')} className="v3-btn-primary bg-emerald-600 text-white hover:bg-emerald-500">
             <ArrowDownCircle className="size-4" />
             Barang Masuk
           </Button>
-          <Button type="button" onClick={() => openTransactionForm('keluar')} className="bg-rose-300 text-slate-950 hover:bg-rose-200">
+          <Button type="button" onClick={() => openTransactionForm('keluar')} className="v3-btn-primary bg-rose-600 text-white hover:bg-rose-500">
             <ArrowUpCircle className="size-4" />
             Barang Keluar
           </Button>
@@ -218,7 +279,7 @@ export function HistoryPage() {
             {desktop ? (
               <div className="max-h-[650px] overflow-auto">
                 <Table>
-                  <TableHeader className="sticky top-0 z-10 bg-[#17213a]/95">
+                  <TableHeader className="sticky top-0 z-10 bg-[#131c31]/95">
                     <TableRow className="border-white/10 hover:bg-transparent">
                       <TableHead className="text-white/62">ID</TableHead>
                       <TableHead className="text-white/62">Nama Barang</TableHead>
@@ -235,14 +296,19 @@ export function HistoryPage() {
                       <TableRow key={item.id} className="border-white/10 hover:bg-white/[0.05]">
                         <TableCell className="font-mono text-white/52">{visiblePage * HISTORY_PER_PAGE + index + 1}</TableCell>
                         <TableCell>
-                          <p className="font-semibold text-white">{item.namaBarang}</p>
-                          <p className="font-mono text-xs text-white/42">{item.barcode}</p>
+                          <div className="flex items-center gap-2.5">
+                            <ProductCategoryBadge namaBarang={item.namaBarang} brand={item.brand} size="sm" />
+                            <div>
+                              <p className="font-semibold text-white">{item.namaBarang}</p>
+                              <p className="font-mono text-xs text-white/42">{item.barcode}</p>
+                            </div>
+                          </div>
                         </TableCell>
                         <TableCell className="text-white/70">{item.brand}</TableCell>
                         <TableCell className="font-mono text-white">{item.jumlah}</TableCell>
                         <TableCell className="text-white/62">{dateTimeLabel(item.tanggal)}</TableCell>
                         <TableCell>
-                          <Badge className={item.kategori === 'keluar' ? 'bg-rose-300/14 text-rose-100' : 'bg-emerald-300/14 text-emerald-100'}>
+                          <Badge className={item.kategori === 'keluar' ? 'bg-rose-400/16 text-rose-200' : 'bg-emerald-400/16 text-emerald-200'}>
                             {item.kategori === 'keluar' ? 'Barang Keluar' : 'Barang Masuk'}
                           </Badge>
                         </TableCell>
@@ -254,9 +320,32 @@ export function HistoryPage() {
                 </Table>
               </div>
             ) : (
-              <div className="mobile-history-list space-y-3 p-0">
-                {visibleHistory.map((item) => (
-                  <div key={item.id} className="mobile-history-row"><span className={`activity-icon ${item.kategori}`}>{item.kategori === 'keluar' ? <ArrowUpCircle /> : <ArrowDownCircle />}</span><div className="history-row-copy"><strong>{item.namaBarang}</strong><small>{item.kategori === 'keluar' ? 'Keluar' : 'Masuk'} · {dateTimeLabel(item.tanggal)} · {item.oleh || 'Kasir'}</small><TransactionActions item={item} onAction={(selected, action) => setRevision({ item: selected, action })} /></div><div className="activity-value"><strong>{formatCurrency(item.harga * item.jumlah)}</strong><small>{item.kategori === 'keluar' ? '−' : '+'}{item.jumlah} unit</small></div></div>
+              <div className="mobile-history-list space-y-4 p-0">
+                {groupedMobileHistory.map((group) => (
+                  <div key={group.label}>
+                    <p className="mb-1.5 text-xs font-bold uppercase tracking-wider text-[var(--mobile-muted)]">{group.label}</p>
+                    <div className="rounded-2xl border border-[var(--mobile-border)] bg-[var(--mobile-surface)] px-3.5 shadow-sm">
+                      {group.items.map((item) => (
+                        <div key={item.id} className="mobile-history-row last:border-b-0">
+                          <ProductCategoryBadge namaBarang={item.namaBarang} brand={item.brand} size="sm" />
+                          <div className="history-row-copy">
+                            <strong>{item.namaBarang}</strong>
+                            <small>
+                              {item.kategori === 'keluar' ? 'Keluar' : 'Masuk'}
+                              {isQrisHistoryItem(item) ? ' · QRIS' : ''} · {dateTimeLabel(item.tanggal)} · {item.oleh || 'Kasir'}
+                            </small>
+                            <TransactionActions item={item} onAction={(selected, action) => setRevision({ item: selected, action })} />
+                          </div>
+                          <div className="activity-value">
+                            <strong>{formatCurrency(item.harga * item.jumlah)}</strong>
+                            <small className={item.kategori === 'keluar' ? 'text-rose-600 dark:text-rose-300' : 'text-emerald-600 dark:text-emerald-300'}>
+                              {item.kategori === 'keluar' ? '−' : '+'}{item.jumlah} unit
+                            </small>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
             )}
@@ -294,19 +383,19 @@ export function HistoryPage() {
         )}
       </GlassPanel>
 
-      <div className="flex gap-2 lg:hidden">
-        <Button type="button" onClick={() => openTransactionForm('masuk')} className="bg-emerald-300 text-slate-950 shadow-xl hover:bg-emerald-200 lg:hidden">
+      <div className="grid grid-cols-2 gap-2.5 lg:hidden">
+        <Button type="button" onClick={() => openTransactionForm('masuk')} className="v3-btn-primary h-12 rounded-2xl bg-emerald-600 text-white shadow-md hover:bg-emerald-500">
           <ArrowDownCircle className="size-4" />
           Masuk
         </Button>
-        <Button type="button" onClick={() => openTransactionForm('keluar')} className="bg-rose-300 text-slate-950 shadow-xl hover:bg-rose-200 lg:hidden">
+        <Button type="button" onClick={() => openTransactionForm('keluar')} className="v3-btn-primary h-12 rounded-2xl bg-rose-600 text-white shadow-md hover:bg-rose-500">
           <ArrowUpCircle className="size-4" />
           Keluar
         </Button>
       </div>
 
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="max-h-[92vh] overflow-y-auto border-white/12 bg-[#121827]/96 text-white shadow-2xl sm:max-w-2xl max-lg:top-auto max-lg:bottom-0 max-lg:left-0 max-lg:max-w-none max-lg:translate-x-0 max-lg:translate-y-0 max-lg:rounded-b-none max-lg:rounded-t-3xl">
+        <DialogContent className="max-h-[92vh] overflow-y-auto border-white/12 bg-[#131c31]/98 text-white shadow-2xl sm:max-w-2xl max-lg:top-auto max-lg:bottom-0 max-lg:left-0 max-lg:max-w-none max-lg:translate-x-0 max-lg:translate-y-0 max-lg:rounded-b-none max-lg:rounded-t-3xl">
           <DialogHeader>
             <DialogTitle className="text-white">
               {formCategory === 'keluar' ? 'Tambah Barang Keluar' : 'Tambah Barang Masuk'}
@@ -349,13 +438,16 @@ export function HistoryPage() {
                       type="button"
                       key={product.id}
                       onClick={() => chooseProduct(product)}
-                      className="flex items-center justify-between rounded-lg border border-white/10 bg-white/[0.05] px-3 py-2 text-left text-sm transition hover:bg-cyan-300/10"
+                      className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2 text-left text-sm transition hover:bg-blue-500/12"
                     >
-                      <span>
-                        <span className="block text-white">{product.namaBarang}</span>
-                        <span className="text-white/48">{product.brand}</span>
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <ProductCategoryBadge namaBarang={product.namaBarang} brand={product.brand} size="sm" />
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium text-white">{product.namaBarang}</span>
+                          <span className="text-xs text-white/48">{product.brand}</span>
+                        </span>
                       </span>
-                      <span className="font-mono text-cyan-100">{product.stok}</span>
+                      <span className="font-mono text-blue-400">{product.stok}</span>
                     </button>
                   ))}
                 </div>
@@ -401,7 +493,7 @@ export function HistoryPage() {
               <X className="size-4" />
               Batal
             </Button>
-            <Button type="button" onClick={() => void handleSubmit()} disabled={saving} className="bg-cyan-300 text-slate-950 hover:bg-cyan-200">
+            <Button type="button" onClick={() => void handleSubmit()} disabled={saving} className="v3-btn-primary bg-blue-600 text-white hover:bg-blue-500">
               <Save className="size-4" />
               {saving ? 'Menyimpan' : 'Simpan'}
             </Button>

@@ -201,7 +201,7 @@ export function ProfileSettingsPage() {
       <div>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-sm text-cyan-100/70">Profil Pengguna</p>
+            <p className="text-sm text-blue-500 dark:text-blue-300">Profil &amp; Cabang</p>
             <h1 className="mt-1 text-3xl font-bold text-white lg:text-4xl">Profil & Multi-Store</h1>
           </div>
           {!demoEnabled ? <Button type="button" variant="outline" onClick={() => void signOut()}><LogOut className="size-4" />Keluar</Button> : null}
@@ -214,15 +214,20 @@ export function ProfileSettingsPage() {
             <div className="relative">
               <Avatar className="size-20 border border-white/12">
                 <AvatarImage src={profilePhoto || activeStore?.photo} />
-                <AvatarFallback className="bg-cyan-300 text-xl font-bold text-slate-950">AB</AvatarFallback>
+                <AvatarFallback className="bg-blue-600 text-xl font-bold text-white">AB</AvatarFallback>
               </Avatar>
-              {canManageStores ? <label className="absolute -bottom-1 -right-1 flex size-9 cursor-pointer items-center justify-center rounded-full bg-cyan-300 text-slate-950 shadow-lg">
+              {canManageStores ? <label className="absolute -bottom-1 -right-1 flex size-9 cursor-pointer items-center justify-center rounded-full bg-blue-600 text-white shadow-lg">
                 <Camera className="size-4" />
                 <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={event => void handleProfilePhoto(event)} />
               </label> : null}
             </div>
             <div className="min-w-0">
-              <h2 className="truncate text-xl font-semibold text-white">{activeStore?.name ?? 'ABElektronik'}</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="truncate text-xl font-semibold text-white">{activeStore?.name ?? 'ABElektronik'}</h2>
+                <Badge className="bg-blue-500/18 text-blue-300">
+                  {storeRole === 'owner' ? 'Pemilik' : storeRole === 'manager' ? 'Manager' : storeRole === 'cashier' ? 'Kasir' : 'Admin'}
+                </Badge>
+              </div>
               <p className="mt-1 line-clamp-2 text-sm text-white/54">{activeStore?.address ?? 'Alamat toko'}</p>
             </div>
           </div>
@@ -249,7 +254,7 @@ export function ProfileSettingsPage() {
               <h2 className="text-xl font-semibold text-white">Daftar Toko</h2>
               <p className="text-sm text-white/52">{stores.length} toko tersimpan</p>
             </div>
-              {isOwner ? <Button type="button" onClick={openAddStore} className="bg-emerald-300 text-slate-950 hover:bg-emerald-200">
+              {isOwner ? <Button type="button" onClick={openAddStore} className="v3-btn-primary bg-blue-600 text-white hover:bg-blue-500">
                 <Plus className="size-4" />Tambah Toko
               </Button> : null}
           </div>

@@ -134,6 +134,7 @@ export function ProductBarcodeTools() {
         namaBarang: editProduct.namaBarang,
         brand: editProduct.brand,
         harga: editProduct.harga,
+        hargaModal: editProduct.hargaModal,
         stok: editProduct.stok,
         barcode: value,
         storeId: editProduct.storeId,
