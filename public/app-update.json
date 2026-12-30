@@ -1,8 +1,8 @@
 {
-  "version": "3.0.0",
-  "title": "ABElektronik Inventory 3.0.0",
-  "body": "- Redesign UI mobile Inventory V3 (Fresh Electric Blue & Royal Navy Dark) yang lebih lega, responsif, dan nyaman dibaca.\n- 12 simbol kategori sparepart elektronik otomatis pada Data Barang, Beranda, Riwayat, Belanja, dan Scanner.\n- Kolom Harga Modal (opsional & pribadi) serta visualisasi estimasi profit di Beranda dan Laporan — tidak pernah tampil di transaksi maupun tercetak di resi.\n- Laporan bulanan dilengkapi perbandingan vs bulan sebelumnya, split QRIS vs Tunai, serta Donut Kondisi Stok.\n- Halaman Riwayat QRIS dilengkapi pemilih bulan WIB, grafik mingguan, dan tombol Salin Nominal TF untuk rekap transfer akhir bulan.\n- Scanner Barcode dilengkapi tombol Senter/Flash dan fitur lipat kamera, tetap dengan input manual & pencarian produk.\n- Pindah toko cabang instan langsung dari header toko serta tampilan profil & perangkat yang lebih rapi.",
-  "apkUrl": "https://github.com/alfajrin23/INVENTORY-V2/releases/download/v3.0.0/ABElektronik-Inventory.apk",
-  "releaseUrl": "https://github.com/alfajrin23/INVENTORY-V2/releases/tag/v3.0.0",
-  "publishedAt": "2026-12-29T10:45:56Z"
+  "version": "3.1.0",
+  "title": "ABElektronik Inventory 3.1.0",
+  "body": "- Smart Search Spotlight (tombol cari header & Ctrl+K) toleran typo dengan presisi angka spesifikasi sparepart, saran instan, hasil berkelompok, dan tombol + Tambah saat kosong.\n- Data Barang dilengkapi tombol + Stok Cepat (+1/+5/+10/+20/+50) tanpa masuk Edit, Action Sheet modern (Detail, Edit, Barcode, Hapus), dan form Edit 3-zona dengan tombol Simpan selalu menempel.\n- Gestur mobile native di seluruh halaman: geser layar kanan/kiri untuk pindah menu utama (Home ↔ Barang ↔ Laporan ↔ Setelan), Pull-to-Refresh, scroll-snap, sticky search/filter, dan swipe tutup bottom sheet.\n- Redesign penuh halaman Profil & Cabang, Laporan Pendapatan, Barang Masuk, Barang Keluar, dan Stok Barang mengikuti tema V3.\n- Baris Belanja dan Transaksi QRIS di Hub Laporan kini menampilkan metrik live (jumlah item prioritas & total QRIS bulanan WIB).\n- Riwayat QRIS kini memiliki pilihan Konfirmasi manual (Berhasil) dan Tandai Gagal (salah buat/bayar tunai/dibatalkan) agar transaksi salah tidak masuk ke total pendapatan QRIS dan stok langsung bebas.\n- Panduan Penggunaan & Panduan Aplikasi diperbarui sepenuhnya untuk V3.1.\n- Modal Update Aplikasi kini muncul otomatis saat baru buka APK / baru login bila tersedia versi terbaru.",
+  "apkUrl": "https://github.com/alfajrin23/INVENTORY-V2/releases/download/v3.1.0/ABElektronik-Inventory.apk",
+  "releaseUrl": "https://github.com/alfajrin23/INVENTORY-V2/releases/tag/v3.1.0",
+  "publishedAt": "2026-12-30T03:25:31Z"
 }
