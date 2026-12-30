@@ -161,7 +161,71 @@ try {
   )
   assert.equal((await db.query(`select harga_modal from public.products where id=$1`, [costProductId])).rows[0].harga_modal, null)
 
-  console.log('PASS: owner branch creation assigns the authenticated owner; managers and cashiers cannot create stores; employee roles, transaction limits, audit attribution, and optional harga_modal profit snapshots are enforced (no QRIS payment was confirmed).')
+  // Verify V3.1 fail_qris_payment additive RPC (marks pending/expired QRIS as failed, frees stock, excluded from paid revenue)
+  await db.exec('reset role;')
+  await db.exec(await readFile(new URL('../supabase/migrations/20261230101500_qris_manual_fail_confirmation.sql', import.meta.url), 'utf8'))
+
+  const createdQris = (await db.query(
+    `select public.create_qris_payment_record($1,$2,$3,$4,$5,$6::jsonb) as result`,
+    [
+      store,
+      owner,
+      '00000000-0000-4000-8000-000000000111',
+      'ABE-TEST-FAIL-01',
+      360000,
+      JSON.stringify([{ productId: costProductId, quantity: 4 }]),
+    ],
+  )).rows[0].result
+  await db.query(`update public.qris_payments set status='pending' where id=$1`, [createdQris.id])
+  await db.exec(`set role authenticated; set request.jwt.claim.sub='${owner}';`)
+
+  // While pending, selling reserved stock must be blocked
+  await assert.rejects(
+    db.query(`select public.process_inventory_transaction($1,$2,'keluar',$3::jsonb)`, [
+      store,
+      '00000000-0000-4000-8000-000000000112',
+      JSON.stringify([{ productId: costProductId, quantity: 1 }]),
+    ]),
+    /dipesan|QRIS/i,
+  )
+
+  // Another cashier cannot mark owner's QRIS as failed
+  await db.exec(`reset role; set role authenticated; set request.jwt.claim.sub='${cashier}';`)
+  await assert.rejects(
+    db.query(`select public.fail_qris_payment($1,$2)`, [createdQris.id, 'Salah klik']),
+    /Akses transaksi QRIS ditolak/,
+  )
+
+  // Owner marks the mistaken QRIS as failed -> status='failed', paid_at=null, stock reservation released!
+  await db.exec(`reset role; set role authenticated; set request.jwt.claim.sub='${owner}';`)
+  const failRes = (await db.query(
+    `select public.fail_qris_payment($1,$2) as result`,
+    [createdQris.id, 'Salah buat QRIS / nominal'],
+  )).rows[0].result
+  assert.equal(failRes.status, 'failed')
+  assert.equal(failRes.duplicate, false)
+
+  const failedRow = (await db.query(
+    `select status, provider_status, paid_at, failure_reason from public.qris_payments where id=$1`,
+    [createdQris.id],
+  )).rows[0]
+  assert.equal(failedRow.status, 'failed')
+  assert.equal(failedRow.provider_status, 'manual_failed')
+  assert.equal(failedRow.paid_at, null)
+  assert.equal(failedRow.failure_reason, 'Salah buat QRIS / nominal')
+
+  // Idempotent second call succeeds cleanly
+  const failDup = (await db.query(`select public.fail_qris_payment($1) as result`, [createdQris.id])).rows[0].result
+  assert.equal(failDup.duplicate, true)
+
+  // Stock reservation is now immediately released so normal sale succeeds
+  await db.query(`select public.process_inventory_transaction($1,$2,'keluar',$3::jsonb)`, [
+    store,
+    '00000000-0000-4000-8000-000000000113',
+    JSON.stringify([{ productId: costProductId, quantity: 1 }]),
+  ])
+
+  console.log('PASS: owner branch creation assigns the authenticated owner; managers and cashiers cannot create stores; employee roles, transaction limits, audit attribution, optional harga_modal profit snapshots, and QRIS manual fail confirmation are enforced (no QRIS payment was confirmed).')
 } finally {
   await db.close()
 }

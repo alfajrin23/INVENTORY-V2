@@ -1,26 +1,31 @@
 import {
-  ArrowDownUp,
+  ArrowLeftRight,
   Barcode,
   BarChart3,
-  Bell,
   BookOpenCheck,
-  CheckCircle2,
-  ChevronDown,
+  Download,
   FileText,
+  Flashlight,
   History,
+  Lock,
   MessageCircle,
   Mic,
-  Package,
   PackagePlus,
+  QrCode,
+  RefreshCw,
   ScanLine,
   Search,
   Settings,
+  ShoppingCart,
   SlidersHorizontal,
+  Sparkles,
   Store,
+  TrendingUp,
   X,
 } from 'lucide-react'
 import type { ComponentType } from 'react'
 
+import { ProductCategoryBadge } from '@/components/shared/product-category-badge'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -37,36 +42,36 @@ type AppGuideDialogProps = {
 }
 
 const quickGuides = [
-  { icon: Search, label: 'Cari barang', text: 'Cari nama, merek, atau barcode dari Data Barang.' },
-  { icon: ScanLine, label: 'Scanner', text: 'Scan barcode untuk transaksi cepat atau draft barang baru.' },
-  { icon: Mic, label: 'Voice AI', text: 'Ucapkan barang masuk, barang keluar, tambah barang, atau koreksi.' },
-  { icon: BarChart3, label: 'Grafik', text: 'Pantau pendapatan keluar 7 hari terakhir.' },
-  { icon: FileText, label: 'Laporan', text: 'Buka laporan pendapatan, barang masuk, keluar, dan stok.' },
-  { icon: Settings, label: 'Pengaturan', text: 'Atur toko, akun, tema, notifikasi, dan panduan.' },
+  { icon: Search, label: 'Spotlight Search', text: 'Cari toleran typo, saran instan, kategori, aksi, & menu cepat.' },
+  { icon: PackagePlus, label: '+ Stok Cepat', text: 'Restock instan (+1/+5/+10/+20) langsung dari kartu barang.' },
+  { icon: Lock, label: 'Modal & Profit', text: 'Harga modal opsional & pribadi — hitung laba tanpa tampil di resi.' },
+  { icon: QrCode, label: 'Rekap QRIS TF', text: 'Total QRIS bulanan WIB + tombol 1-tap Salin Nominal TF.' },
+  { icon: ArrowLeftRight, label: 'Swipe & Tarik', text: 'Geser antar menu utama & tarik dari atas untuk muat ulang.' },
+  { icon: Download, label: 'Auto-Update', text: 'Popup update muncul otomatis saat buka APK/login tanpa uninstall.' },
 ]
 
-function SearchScreenshot() {
+function SmartSearchScreenshot() {
   return (
-    <div className="guide-phone-shot" aria-label="Contoh tampilan search Data Barang">
+    <div className="guide-phone-shot" aria-label="Contoh tampilan Smart Search & 12 kategori V3.1">
       <div className="guide-shot-header">
-        <span>Data barang</span>
+        <span>Data barang · V3.1</span>
         <span className="guide-dot" />
       </div>
       <div className="guide-search-field">
         <Search className="size-4" />
-        <span>charger, brand, barcode</span>
+        <span>kapasitr, adptor 12v...</span>
         <ScanLine className="size-4" />
       </div>
       <div className="guide-chip-row">
         <span className="active">Semua</span>
-        <span>Stok rendah</span>
-        <span>Habis</span>
+        <span>Dinamo</span>
+        <span>Kapasitor</span>
       </div>
       <div className="guide-product-card">
-        <span className="guide-product-symbol"><Package className="size-4" /></span>
+        <ProductCategoryBadge namaBarang="Kapasitor Kipas 2uF" brand="San-Ei" size="sm" />
         <span>
-          <strong>Charger USB-C 33W</strong>
-          <small>Anker - 8991001000011</small>
+          <strong>Kapasitor Kipas 2uF</strong>
+          <small>San-Ei · + Stok | Kelola</small>
         </span>
         <b>Aman</b>
       </div>
@@ -74,58 +79,55 @@ function SearchScreenshot() {
   )
 }
 
-function ProductDropdownScreenshot() {
+function QuickStockScreenshot() {
   return (
-    <div className="guide-phone-shot" aria-label="Contoh dropdown urutan Data Barang">
+    <div className="guide-phone-shot" aria-label="Contoh Tambah Stok Cepat dan Aksi Modern">
       <div className="guide-shot-header">
-        <span>Data barang</span>
-        <ArrowDownUp className="size-4" />
+        <span>Tambah Stok Cepat</span>
+        <PackagePlus className="size-4" />
       </div>
-      <div className="guide-dropdown-field">
-        <span>Urutkan: Stok terendah</span>
-        <ChevronDown className="size-4" />
+      <div className="guide-revenue-card">
+        <small>Adaptor DC 12V 2A · Stok sekarang 5</small>
+        <strong>+10 → Jadi 15 unit</strong>
       </div>
-      <div className="guide-dropdown-menu">
-        <span>A-Z</span>
-        <span className="selected">Stok terendah</span>
-        <span>Harga tertinggi</span>
-        <span>Barcode terbaru</span>
+      <div className="guide-chip-row">
+        <span>+1</span>
+        <span>+5</span>
+        <span className="active">+10</span>
+        <span>+20</span>
       </div>
+      <p>Langsung tercatat ke riwayat barang masuk tanpa buka form Edit.</p>
     </div>
   )
 }
 
-function DashboardChartScreenshot() {
-  const bars = [38, 58, 68, 50, 76, 66, 92]
-
+function ReportsProfitScreenshot() {
   return (
-    <div className="guide-phone-shot" aria-label="Contoh grafik pendapatan dashboard">
+    <div className="guide-phone-shot" aria-label="Contoh Laporan V3.1 dengan Profit dan QRIS">
       <div className="guide-shot-header">
-        <span>Ringkasan toko</span>
-        <span>Hari ini</span>
+        <span>Laporan &amp; QRIS</span>
+        <span>WIB</span>
       </div>
       <div className="guide-revenue-card">
-        <small>Pendapatan hari ini</small>
-        <strong>Rp 2.450.000</strong>
+        <small>Pendapatan Bulan Ini · ↑ 11.8% vs lalu</small>
+        <strong>Rp 48.250.000</strong>
       </div>
-      <div className="guide-chart">
-        {bars.map((height, index) => (
-          <span key={index} className={index === bars.length - 1 ? 'active' : ''} style={{ height: `${height}%` }} />
-        ))}
+      <div className="guide-chip-row">
+        <span className="active">QRIS 62%</span>
+        <span>Tunai 38%</span>
+        <span>Profit 🔒</span>
       </div>
-      <div className="guide-chart-labels">
-        <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span>
-      </div>
+      <p>Rekap QRIS dilengkapi tombol Salin Nominal TF untuk transfer akhir bulan.</p>
     </div>
   )
 }
 
 function ScannerScreenshot() {
   return (
-    <div className="guide-scanner-shot" aria-label="Contoh tampilan scanner barcode">
+    <div className="guide-scanner-shot" aria-label="Contoh tampilan scanner barcode dengan senter">
       <div className="guide-scanner-top">
         <ScanLine className="size-4" />
-        <span>Scanner aktif</span>
+        <span>Scanner + Senter</span>
       </div>
       <div className="guide-scan-frame">
         <div className="guide-barcode-image" aria-hidden="true">
@@ -135,7 +137,7 @@ function ScannerScreenshot() {
         </div>
         <span className="guide-scanline" />
       </div>
-      <p>Arahkan barcode ke kotak sampai garis melewati kode.</p>
+      <p>Aktifkan Senter di tempat gelap, atau pakai input manual &amp; cari pintar.</p>
     </div>
   )
 }
@@ -151,7 +153,7 @@ function VoiceScreenshot() {
       <div className="guide-voice-wave" aria-hidden="true">
         {Array.from({ length: 12 }, (_, index) => <span key={index} style={{ animationDelay: `${index * 75}ms` }} />)}
       </div>
-      <p>"barang masuk charger Anker sepuluh"</p>
+      <p>&ldquo;barang masuk kapasitor 4uf sepuluh&rdquo;</p>
     </div>
   )
 }
@@ -193,23 +195,23 @@ export function AppGuideDialog({ open, onOpenChange }: AppGuideDialogProps) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="app-guide-dialog border-white/12 bg-[#101827]/98 p-0 text-white shadow-2xl sm:max-w-5xl">
         <DialogHeader className="app-guide-header">
-          <div className="flex size-12 items-center justify-center rounded-2xl bg-emerald-300/12 text-emerald-100">
+          <div className="flex size-12 items-center justify-center rounded-2xl bg-blue-500/18 text-blue-400">
             <BookOpenCheck className="size-6" />
           </div>
           <div>
-            <DialogTitle className="text-white">Panduan ABElektronik Inventory</DialogTitle>
+            <DialogTitle className="text-white">Panduan ABElektronik Inventory V3.1</DialogTitle>
             <DialogDescription className="text-white/65">
-              Cara memakai fitur utama aplikasi dari cari barang, transaksi, scanner, voice, laporan, sampai pengaturan.
+              Panduan lengkap versi V3.1: Spotlight Search, + Stok Cepat, Harga Modal &amp; Profit, Rekap QRIS, Scanner Senter, Gestur Swipe, dan Auto-Update.
             </DialogDescription>
           </div>
         </DialogHeader>
 
         <div className="app-guide-body">
-          <section className="guide-hero-panel" aria-label="Ringkasan fitur">
+          <section className="guide-hero-panel" aria-label="Ringkasan fitur V3.1">
             <div>
-              <p className="guide-eyebrow">Mulai dari sini</p>
-              <h2>Gunakan aplikasi lewat tombol, simbol, pencarian, scan barcode, atau suara.</h2>
-              <p>Semua transaksi tetap perlu dicek sebelum disimpan, jadi stok tidak berubah sebelum user menekan konfirmasi.</p>
+              <p className="guide-eyebrow">ABElektronik Inventory V3.1</p>
+              <h2>Navigasi cepat bergaya aplikasi native dengan pencarian pintar &amp; analitik lengkap.</h2>
+              <p>Semua transaksi tetap melalui konfirmasi sebelum stok berubah, dan data Harga Modal bersifat 100% pribadi (tidak pernah muncul di transaksi maupun resi).</p>
             </div>
             <div className="guide-quick-grid">
               {quickGuides.map((item) => {
@@ -227,62 +229,62 @@ export function AppGuideDialog({ open, onOpenChange }: AppGuideDialogProps) {
 
           <section className="app-guide-section">
             <div className="guide-copy">
-              <p className="guide-eyebrow">Data Barang</p>
-              <h3>Search dipakai untuk menemukan barang lebih cepat.</h3>
-              <p>Ketik nama barang, merek, atau angka barcode. Tombol scanner di kanan kolom search membuka kamera untuk membaca barcode tanpa mengetik.</p>
+              <p className="guide-eyebrow">Smart Search &amp; 12 Simbol Kategori</p>
+              <h3>Search dipakai untuk pencarian pintar toleran typo &amp; Spotlight di semua halaman.</h3>
+              <p>Ketuk ikon kaca pembesar di Header (atau Ctrl+K di desktop) untuk membuka Spotlight. Ketik 2–3 huruf — meski salah ketik seperti &ldquo;kapasitr&rdquo; atau &ldquo;adptor 12v&rdquo;, barang tetap ketemu dan dikelompokkan berdasarkan Produk, Kategori, Aksi Cepat, &amp; Navigasi.</p>
               <SymbolList
                 items={[
-                  { icon: Search, title: 'Search', text: 'Cari nama, merek, atau barcode.' },
-                  { icon: ScanLine, title: 'Scan', text: 'Baca barcode lewat kamera.' },
-                  { icon: SlidersHorizontal, title: 'Filter', text: 'Lihat semua, stok rendah, atau habis.' },
+                  { icon: Sparkles, title: 'Toleran Typo', text: 'Tetap ketemu walau salah eja atau urutan kata berbeda.' },
+                  { icon: SlidersHorizontal, title: '12 Kategori', text: 'Geser chip Dinamo, Kapasitor, Aki, Lampu, dll.' },
+                  { icon: ArrowLeftRight, title: 'Geser Menu', text: 'Swipe kanan/kiri untuk pindah Home ↔ Barang ↔ Laporan ↔ Setelan.' },
                 ]}
               />
             </div>
-            <SearchScreenshot />
+            <SmartSearchScreenshot />
           </section>
 
           <section className="app-guide-section">
             <div className="guide-copy">
-              <p className="guide-eyebrow">Dropdown Data Barang</p>
-              <h3>Dropdown mengatur urutan daftar, bukan mengubah stok.</h3>
-              <p>Pakai dropdown saat daftar produk panjang. Pilih A-Z untuk mencari alfabetis, stok terendah untuk prioritas restok, harga tertinggi untuk nilai jual besar, atau barcode untuk audit label.</p>
+              <p className="guide-eyebrow">Data Barang · + Stok Cepat &amp; Dropdown Urutan</p>
+              <h3>Dropdown mengatur urutan daftar, sementara + Stok Cepat &amp; Edit 3-zona mempercepat kerja.</h3>
+              <p>Gunakan tombol <strong>+ Stok</strong> langsung di kartu barang untuk menambah stok (+1, +5, +10, +20, +50) yang langsung tercatat ke riwayat masuk. Tekan <strong>Kelola</strong> untuk membuka Action Sheet modern (Detail, Edit, Barcode, Hapus). Saat Edit, tombol Simpan selalu menempel rapi di bawah.</p>
               <SymbolList
                 items={[
-                  { icon: ArrowDownUp, title: 'Urutkan', text: 'Mengubah susunan daftar.' },
-                  { icon: ChevronDown, title: 'Dropdown', text: 'Buka pilihan urutan.' },
-                  { icon: Barcode, title: 'Barcode', text: 'Cocok untuk cek label fisik.' },
+                  { icon: PackagePlus, title: '+ Stok Cepat', text: 'Restock cepat dengan chip preset & preview stok.' },
+                  { icon: Lock, title: 'Modal Opsional', text: 'Pribadi untuk hitung profit, tidak tercetak di resi.' },
+                  { icon: Barcode, title: 'Auto Barcode', text: 'Buat kode otomatis atau scan kamera langsung di form.' },
                 ]}
               />
             </div>
-            <ProductDropdownScreenshot />
+            <QuickStockScreenshot />
           </section>
 
           <section className="app-guide-section">
             <div className="guide-copy">
-              <p className="guide-eyebrow">Dashboard</p>
-              <h3>Grafik dashboard menunjukkan pendapatan barang keluar 7 hari terakhir.</h3>
-              <p>Batang paling tinggi berarti nilai penjualan hari itu lebih besar. Angka pendapatan hari ini dihitung dari transaksi keluar, sementara kartu Produk, Transaksi, dan Stok rendah membantu melihat kondisi toko sekilas.</p>
+              <p className="guide-eyebrow">Dashboard, Laporan, Belanja &amp; Rekap QRIS</p>
+              <h3>Grafik dashboard &amp; Laporan memantau omzet vs bulan lalu, profit, Donut Stok, &amp; QRIS TF.</h3>
+              <p>Halaman Laporan merangkum pendapatan bulanan (split QRIS vs Tunai), estimasi profit &amp; margin, kondisi stok, serta metrik langsung pada tombol Belanja &amp; Transaksi QRIS. Di halaman QRIS, pilih bulan WIB lalu ketuk <strong>Salin Nominal TF</strong> untuk rekap transfer akhir bulan.</p>
               <SymbolList
                 items={[
-                  { icon: BarChart3, title: 'Grafik', text: 'Pendapatan harian 7 hari.' },
-                  { icon: Package, title: 'Produk', text: 'Jumlah item aktif.' },
-                  { icon: Bell, title: 'Stok rendah', text: 'Barang yang perlu restok.' },
+                  { icon: TrendingUp, title: 'vs Bulan Lalu', text: 'Bandingkan tren kenaikan/penurunan omzet.' },
+                  { icon: BarChart3, title: 'Donut Stok', text: 'Lihat jumlah SKU Aman, Menipis, & Habis.' },
+                  { icon: ShoppingCart, title: 'Mode Belanja', text: 'Daftar restock otomatis saat belanja ke supplier.' },
                 ]}
               />
             </div>
-            <DashboardChartScreenshot />
+            <ReportsProfitScreenshot />
           </section>
 
           <section className="app-guide-section">
             <div className="guide-copy">
-              <p className="guide-eyebrow">Scanner & Barcode</p>
-              <h3>Scanner dipakai untuk membaca barcode barang lewat kamera.</h3>
+              <p className="guide-eyebrow">Scanner Barcode &amp; Senter</p>
+              <h3>Scanner dipakai dengan senter ruang gelap, input manual, atau cari produk pintar.</h3>
               <StepList
                 items={[
-                  'Tekan tombol Scan dari Home, Data Barang, atau form transaksi.',
-                  'Izinkan kamera saat Android meminta izin.',
-                  'Arahkan barcode ke kotak scanner sampai garis animasi melewati kode.',
-                  'Jika barang ditemukan, pilih untuk transaksi. Jika belum ada, barcode dipakai sebagai draft barang baru.',
+                  'Tekan tombol Scan dari Beranda, Data Barang, atau Spotlight.',
+                  'Aktifkan tombol Senter/Flash bila area rak kurang pencahayaan, atau lipat kamera saat memakai pencarian.',
+                  'Gunakan Input Barcode Manual jika stiker barcode tergores.',
+                  'Barang yang belum terdaftar otomatis disiapkan sebagai draft barang baru.',
                 ]}
               />
             </div>
@@ -291,14 +293,14 @@ export function AppGuideDialog({ open, onOpenChange }: AppGuideDialogProps) {
 
           <section className="app-guide-section">
             <div className="guide-copy">
-              <p className="guide-eyebrow">Transaksi & Voice AI</p>
-              <h3>Barang masuk menambah stok, barang keluar mengurangi stok.</h3>
-              <p>Gunakan tombol Masuk/Keluar untuk input manual, atau Voice AI untuk mengucapkan transaksi. Contoh: "barang masuk charger Anker sepuluh", "jual lampu Philips dua", atau "tambah barang nama Kabel HDMI stok 12 harga 35000 barcode 899123".</p>
+              <p className="guide-eyebrow">Transaksi, Voice AI &amp; Gestur Native</p>
+              <h3>Barang masuk menambah stok lewat + Stok/Voice AI, &amp; tarik layar untuk muat ulang.</h3>
+              <p>Tekan tombol Mic di tengah menu bawah untuk mencatat barang masuk/keluar lewat suara (tetap menampilkan konfirmasi sebelum disimpan). Tarik layar dari paling atas (Pull-to-Refresh) kapan saja untuk memuat ulang data toko dari server.</p>
               <SymbolList
                 items={[
-                  { icon: PackagePlus, title: 'Masuk', text: 'Restok dan penambahan.' },
-                  { icon: CheckCircle2, title: 'Konfirmasi', text: 'Stok berubah setelah disimpan.' },
-                  { icon: Mic, title: 'Voice AI', text: 'Input cepat dengan suara.' },
+                  { icon: Mic, title: 'Voice AI', text: 'Perintah suara masuk, keluar, & tambah barang.' },
+                  { icon: RefreshCw, title: 'Pull-to-Refresh', text: 'Tarik layar ke bawah untuk sinkron ulang data.' },
+                  { icon: Flashlight, title: 'Swipe Tutup', text: 'Tarik handle bottom sheet ke bawah untuk menutup.' },
                 ]}
               />
             </div>
@@ -307,22 +309,22 @@ export function AppGuideDialog({ open, onOpenChange }: AppGuideDialogProps) {
 
           <section className="guide-wide-panel">
             <div>
-              <p className="guide-eyebrow">Fitur lainnya</p>
-              <h3>Riwayat, laporan, profil toko, dan logs membantu mengecek pekerjaan harian.</h3>
+              <p className="guide-eyebrow">Fitur Tambahan &amp; Auto-Update</p>
+              <h3>Pindah toko instan, cetak thermal/PDF, dan update otomatis tanpa uninstall.</h3>
             </div>
             <div className="guide-feature-list">
-              <article><History className="size-5" /><strong>History Barang</strong><span>Lihat riwayat barang masuk/keluar, koreksi transaksi, dan jejak stok.</span></article>
-              <article><FileText className="size-5" /><strong>Laporan</strong><span>Buka pendapatan harian, mingguan, bulanan, tahunan, barang masuk, barang keluar, dan stok.</span></article>
-              <article><MessageCircle className="size-5" /><strong>Ringkasan WhatsApp</strong><span>Siapkan ringkasan toko untuk dibagikan ke WhatsApp.</span></article>
-              <article><Store className="size-5" /><strong>Profil & Toko</strong><span>Kelola nama toko, alamat, foto, dan toko aktif jika memakai banyak toko.</span></article>
-              <article><Barcode className="size-5" /><strong>Cetak Barcode</strong><span>Pilih produk di Data Barang lalu cetak/download barcode untuk label fisik.</span></article>
-              <article><Settings className="size-5" /><strong>Logs Input</strong><span>Lihat catatan perubahan data untuk audit input.</span></article>
+              <article><Store className="size-5" /><strong>Pindah Toko Instan</strong><span>Ketuk nama toko di header atas untuk langsung berpindah cabang tanpa masuk pengaturan.</span></article>
+              <article><Download className="size-5" /><strong>Auto-Update Modal</strong><span>Setiap versi APK baru terbit, popup update muncul otomatis saat membuka aplikasi/login tanpa hapus data.</span></article>
+              <article><History className="size-5" /><strong>Riwayat &amp; Revisi</strong><span>Lihat mutasi masuk/keluar, edit transaksi, cetak ulang struk, atau simpan PDF.</span></article>
+              <article><FileText className="size-5" /><strong>Ekspor PDF</strong><span>Simpan laporan Pendapatan, Barang Masuk, Barang Keluar, dan Stok Barang ke PDF.</span></article>
+              <article><MessageCircle className="size-5" /><strong>Ringkasan WhatsApp</strong><span>Bagikan ringkasan penjualan harian langsung ke WhatsApp.</span></article>
+              <article><Settings className="size-5" /><strong>Logs Input &amp; Printer</strong><span>Audit seluruh perubahan data dan atur printer thermal Bluetooth/suara QRIS.</span></article>
             </div>
           </section>
         </div>
 
         <DialogFooter className="app-guide-footer">
-          <Button type="button" onClick={() => onOpenChange(false)} className="bg-emerald-300 text-slate-950 hover:bg-emerald-200">
+          <Button type="button" onClick={() => onOpenChange(false)} className="v3-btn-primary bg-blue-600 text-white hover:bg-blue-500">
             <X className="size-4" />
             Tutup Panduan
           </Button>

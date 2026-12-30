@@ -6,6 +6,7 @@ import { ScannerDialog } from '@/components/inventory/scanner-dialog'
 import { TransactionActions, TransactionRevisionDialog, type RevisionAction } from '@/components/inventory/transaction-revision-dialog'
 import { EmptyState, ErrorState, TableSkeleton } from '@/components/shared/data-state'
 import { GlassPanel } from '@/components/shared/glass-panel'
+import { BottomSheetDragHandle } from '@/components/shared/mobile-gestures'
 import { ProductCategoryBadge } from '@/components/shared/product-category-badge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -26,7 +27,8 @@ import { useInventory } from '@/hooks/use-inventory'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { useToast } from '@/hooks/use-toast'
 import { isQrisHistoryItem } from '@/lib/analytics'
-import { dateLabel, dateTimeLabel, formatCurrency, matchProduct, toInputDate } from '@/lib/format'
+import { dateLabel, dateTimeLabel, formatCurrency, toInputDate } from '@/lib/format'
+import { smartMatchText, smartSearchProducts } from '@/lib/smart-search'
 import type { HistoryItem, Product, TransactionCategory } from '@/lib/types'
 
 type CategoryFilter = 'semua' | TransactionCategory
@@ -67,15 +69,11 @@ export function HistoryPage() {
   const [revision, setRevision] = useState<{ item: HistoryItem; action: RevisionAction } | null>(null)
 
   const filteredHistory = useMemo(() => {
-    const normalized = search.trim().toLocaleLowerCase('id-ID')
     return history.filter((item) => {
       const matchesCategory = categoryFilter === 'semua' || item.kategori === categoryFilter
       const matchesSearch =
-        !normalized ||
-        item.namaBarang.toLocaleLowerCase('id-ID').includes(normalized) ||
-        item.brand.toLocaleLowerCase('id-ID').includes(normalized) ||
-        item.barcode.toLocaleLowerCase('id-ID').includes(normalized) ||
-        (item.keterangan ?? '').toLocaleLowerCase('id-ID').includes(normalized)
+        !search.trim() ||
+        smartMatchText([item.namaBarang, item.brand, item.barcode, item.keterangan, item.oleh], search)
 
       return matchesCategory && matchesSearch
     })
@@ -109,7 +107,7 @@ export function HistoryPage() {
       return products.slice(0, 6)
     }
 
-    return products.filter((product) => matchProduct(product, productQuery)).slice(0, 6)
+    return smartSearchProducts(products, productQuery).slice(0, 6).map(m => m.item)
   }, [productQuery, products])
 
   const openTransactionForm = (category: TransactionCategory) => {
@@ -204,25 +202,27 @@ export function HistoryPage() {
           <button type="button" aria-label="Tambah transaksi" onClick={() => openTransactionForm('masuk')}><Plus size={20} /></button>
         </div>
 
-        <div className="mobile-search mb-3">
-          <Search size={18} />
-          <input
-            aria-label="Cari riwayat transaksi"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Cari barang, brand, atau keterangan"
-          />
-          {search && (
-            <button type="button" aria-label="Bersihkan pencarian riwayat" onClick={() => setSearch('')}>
-              <X size={16} />
-            </button>
-          )}
-        </div>
+        <div className="sticky-subbar space-y-2.5">
+          <div className="mobile-search">
+            <Search size={18} />
+            <input
+              aria-label="Cari riwayat transaksi"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Cari barang, brand, atau keterangan (toleran typo)"
+            />
+            {search && (
+              <button type="button" aria-label="Bersihkan pencarian riwayat" onClick={() => setSearch('')}>
+                <X size={16} />
+              </button>
+            )}
+          </div>
 
-        <div className="mobile-filter-row" role="group" aria-label="Filter history">
-          {([['semua', 'Semua'], ['masuk', 'Masuk'], ['keluar', 'Keluar']] as const).map(([value, label]) => (
-            <button key={value} className={categoryFilter === value ? 'selected' : ''} aria-pressed={categoryFilter === value} onClick={() => setCategoryFilter(value)}>{label}</button>
-          ))}
+          <div className="mobile-filter-row scroll-snap-row !mt-0" role="group" aria-label="Filter history" data-no-page-swipe="true">
+            {([['semua', 'Semua'], ['masuk', 'Masuk'], ['keluar', 'Keluar']] as const).map(([value, label]) => (
+              <button key={value} className={`scroll-snap-item shrink-0 ${categoryFilter === value ? 'selected' : ''}`} aria-pressed={categoryFilter === value} onClick={() => setCategoryFilter(value)}>{label}</button>
+            ))}
+          </div>
         </div>
         <p className="mobile-section-eyebrow">TERBARU · {filteredHistory.length} TRANSAKSI</p>
       </div>
@@ -396,6 +396,7 @@ export function HistoryPage() {
 
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
         <DialogContent className="max-h-[92vh] overflow-y-auto border-white/12 bg-[#131c31]/98 text-white shadow-2xl sm:max-w-2xl max-lg:top-auto max-lg:bottom-0 max-lg:left-0 max-lg:max-w-none max-lg:translate-x-0 max-lg:translate-y-0 max-lg:rounded-b-none max-lg:rounded-t-3xl">
+          <BottomSheetDragHandle onDismiss={() => setFormOpen(false)} />
           <DialogHeader>
             <DialogTitle className="text-white">
               {formCategory === 'keluar' ? 'Tambah Barang Keluar' : 'Tambah Barang Masuk'}

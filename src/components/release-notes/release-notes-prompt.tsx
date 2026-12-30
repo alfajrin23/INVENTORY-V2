@@ -24,7 +24,10 @@ const INITIAL_OPEN_DELAY_MS = 850
 const MODAL_RETRY_DELAY_MS = 400
 
 function hasAnotherOpenDialog() {
-  return Boolean(document.querySelector('[data-slot="dialog-content"][data-state="open"]'))
+  return (
+    document.documentElement.dataset.updatePromptOpen === '1'
+    || Boolean(document.querySelector('[data-slot="dialog-content"][data-state="open"]'))
+  )
 }
 
 export function ReleaseNotesPrompt() {

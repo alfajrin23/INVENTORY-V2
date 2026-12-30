@@ -1,3 +1,4 @@
+import { smartMatchProduct } from '@/lib/smart-search'
 import type { HistoryItem, Product, RevenueRow } from '@/lib/types'
 
 export const indonesiaMonths = [
@@ -108,12 +109,7 @@ export function normalizeSearch(value: string | null | undefined) {
 }
 
 export function matchProduct(product: Product, query: string) {
-  const normalized = normalizeSearch(query)
-  return (
-    normalizeSearch(product.namaBarang).includes(normalized) ||
-    normalizeSearch(product.brand).includes(normalized) ||
-    normalizeSearch(product.barcode).includes(normalized)
-  )
+  return smartMatchProduct(product, query)
 }
 
 export function makeRevenueRows(history: HistoryItem[]): RevenueRow[] {

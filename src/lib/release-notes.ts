@@ -7,13 +7,14 @@ const CACHE_KEY = 'ab:release-notes-cache:v1'
 export const LAST_SEEN_RELEASE_NOTES_KEY = 'ab:last-seen-release-notes-version:v1'
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000
 const CURRENT_RELEASE_SUMMARY = [
-  'Redesign UI mobile Inventory V3 (Fresh Electric Blue & Royal Navy Dark) yang lebih lega, responsif, dan nyaman dibaca.',
-  '12 simbol kategori sparepart elektronik otomatis pada Data Barang, Beranda, Riwayat, Belanja, dan Scanner.',
-  'Kolom Harga Modal (opsional & pribadi) serta visualisasi estimasi profit di Beranda dan Laporan — tidak pernah tampil di transaksi maupun tercetak di resi.',
-  'Laporan bulanan dilengkapi perbandingan vs bulan sebelumnya, split QRIS vs Tunai, serta Donut Kondisi Stok.',
-  'Halaman Riwayat QRIS kini memiliki pemilih bulan WIB, grafik mingguan, dan tombol Salin Nominal TF untuk rekap transfer akhir bulan.',
-  'Scanner Barcode dilengkapi tombol Senter/Flash dan fitur lipat kamera, tetap dengan input manual & pencarian produk.',
-  'Pindah toko cabang instan langsung dari header toko serta tampilan profil & perangkat yang lebih rapi.',
+  'Smart Search Spotlight (Ctrl+K & tombol cari header) toleran typo, saran instan, hasil berkelompok, dan empty state dengan tombol + Tambah langsung.',
+  'Data Barang kini dilengkapi tombol + Stok Cepat (+1/+5/+10/+20/+50), Action Sheet modern (Detail, Edit, Barcode, Hapus), dan form Edit 3-zona yang nyaman dengan tombol Simpan selalu menempel.',
+  'Gestur mobile native di seluruh halaman: geser layar kanan/kiri untuk pindah menu (Home ↔ Barang ↔ Laporan ↔ Setelan), Pull-to-Refresh, scroll-snap kategori, sticky search bar, dan swipe tutup bottom sheet.',
+  'Redesign V3 untuk halaman Profil & Cabang, Laporan Pendapatan, Barang Masuk, Barang Keluar, dan Stok Barang lengkap dengan Hero omzet/profil dan simbol kategori.',
+  'Tombol Belanja dan Transaksi QRIS di Hub Laporan kini menampilkan metrik live (jumlah item prioritas & total QRIS bulanan WIB).',
+  'Panduan Penggunaan & Panduan Aplikasi diperbarui sepenuhnya untuk fitur V3.1.',
+  'Riwayat QRIS kini memiliki pilihan Konfirmasi manual (Berhasil) dan Tandai Gagal (salah buat/bayar tunai/dibatalkan) agar transaksi salah tidak masuk ke total pendapatan QRIS.',
+  'Modal Update Aplikasi kini otomatis muncul setiap baru buka APK / baru login bila ada versi baru (dengan fallback anti-delay CDN).',
 ]
 
 export type ReleaseNote = {

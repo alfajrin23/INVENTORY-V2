@@ -30,7 +30,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { extractBarcodeValue, normalizeBarcodeValue } from '@/lib/barcode-product-reference'
-import { formatCurrency, matchProduct } from '@/lib/format'
+import { formatCurrency } from '@/lib/format'
+import { smartSearchProducts } from '@/lib/smart-search'
 import type { Product } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -121,7 +122,7 @@ export function ScannerDialog({
 
   const allSuggestions = useMemo(() => {
     if (!debouncedSearch.trim()) return products.slice(0, 5)
-    return products.filter((product) => matchProduct(product, debouncedSearch))
+    return smartSearchProducts(products, debouncedSearch).map(m => m.item)
   }, [debouncedSearch, products])
 
   const suggestions = useMemo(

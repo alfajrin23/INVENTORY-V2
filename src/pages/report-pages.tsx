@@ -1,16 +1,23 @@
 import {
+  ArrowLeft,
   CalendarDays,
   FileText,
+  Lock,
+  PackageCheck,
+  PackageMinus,
+  PackagePlus,
   RefreshCcw,
   Search,
   TrendingUp,
+  X,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useMemo, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 
 import { EmptyState, ErrorState, TableSkeleton } from '@/components/shared/data-state'
 import { GlassPanel } from '@/components/shared/glass-panel'
+import { ProductCategoryBadge } from '@/components/shared/product-category-badge'
 import { TransactionActions, TransactionRevisionDialog, type RevisionAction } from '@/components/inventory/transaction-revision-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -21,9 +28,13 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useInventory } from '@/hooks/use-inventory'
 import {
+  getPaymentSplit,
+  getProfitSummary,
   getRevenueRowsByRange,
+  getStockHealthSummary,
   getStockValue,
   getTotalRevenue,
+  isQrisHistoryItem,
 } from '@/lib/analytics'
 import {
   dateTimeLabel,
@@ -40,18 +51,31 @@ import {
 } from '@/lib/format'
 import { routes } from '@/lib/navigation'
 import { downloadMovementPdf, downloadRevenuePdf, downloadStockPdf } from '@/lib/pdf'
+import { getProductCategoryMeta } from '@/lib/product-category-icon'
+import { smartMatchText, smartSearchProducts } from '@/lib/smart-search'
 import type { HistoryItem, Product, RevenueRow, TransactionCategory } from '@/lib/types'
+import { cn } from '@/lib/utils'
 
 function inputDateToRange(value: string, edge: 'start' | 'end') {
   const [year, month, day] = value.split('-').map(Number)
   return new Date(year, month - 1, day, edge === 'start' ? 0 : 23, edge === 'start' ? 0 : 59, edge === 'start' ? 0 : 59, edge === 'start' ? 0 : 999)
 }
 
-function PageTitle({ eyebrow, title }: { eyebrow: string; title: string }) {
+function PageTitle({ eyebrow, title, subtitle }: { eyebrow: string; title: string; subtitle?: string }) {
   return (
-    <div>
-      <p className="text-sm text-cyan-100/70">{eyebrow}</p>
-      <h1 className="mt-1 text-3xl font-bold text-white lg:text-4xl">{title}</h1>
+    <div className="flex items-start gap-3">
+      <Link
+        to={routes.reports}
+        aria-label="Kembali ke Laporan"
+        className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl border border-[var(--mobile-border)] bg-[var(--mobile-surface)] text-[var(--mobile-text)] shadow-sm transition hover:border-[var(--mobile-primary)] lg:hidden"
+      >
+        <ArrowLeft className="size-4" />
+      </Link>
+      <div className="min-w-0">
+        <p className="text-xs font-bold uppercase tracking-[0.14em] text-blue-500 dark:text-blue-300">{eyebrow}</p>
+        <h1 className="mt-0.5 text-2xl font-bold leading-tight text-white lg:text-4xl">{title}</h1>
+        {subtitle && <p className="mt-1 text-xs text-white/58 lg:text-sm">{subtitle}</p>}
+      </div>
     </div>
   )
 }
@@ -74,11 +98,11 @@ function RevenueTabs() {
 
   return (
     <Tabs value={valueByPath[location.pathname] ?? 'tahunan'} onValueChange={(value) => navigate(pathByValue[value])}>
-      <TabsList className="grid h-auto w-full grid-cols-2 border border-white/10 bg-white/[0.06] p-1 sm:w-fit sm:grid-cols-4">
-        <TabsTrigger value="harian">Harian</TabsTrigger>
-        <TabsTrigger value="mingguan">Mingguan</TabsTrigger>
-        <TabsTrigger value="bulanan">Bulanan</TabsTrigger>
-        <TabsTrigger value="tahunan">Tahunan</TabsTrigger>
+      <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-2xl border border-[var(--mobile-border)] bg-[var(--mobile-surface)] p-1.5 shadow-sm sm:w-fit sm:grid-cols-4">
+        <TabsTrigger value="harian" className="min-h-11 rounded-xl text-xs font-bold data-[state=active]:bg-blue-600 data-[state=active]:text-white">Harian</TabsTrigger>
+        <TabsTrigger value="mingguan" className="min-h-11 rounded-xl text-xs font-bold data-[state=active]:bg-blue-600 data-[state=active]:text-white">Mingguan</TabsTrigger>
+        <TabsTrigger value="bulanan" className="min-h-11 rounded-xl text-xs font-bold data-[state=active]:bg-blue-600 data-[state=active]:text-white">Bulanan</TabsTrigger>
+        <TabsTrigger value="tahunan" className="min-h-11 rounded-xl text-xs font-bold data-[state=active]:bg-blue-600 data-[state=active]:text-white">Tahunan</TabsTrigger>
       </TabsList>
     </Tabs>
   )
@@ -90,47 +114,165 @@ function MovementReport({ category }: { category: TransactionCategory }) {
   const today = toInputDate(new Date())
   const [startDate, setStartDate] = useState(today)
   const [endDate, setEndDate] = useState(today)
-  const title = category === 'masuk' ? 'Laporan Barang Masuk Terbaru' : 'Laporan Barang Keluar Terbaru'
+  const [query, setQuery] = useState('')
+  const isIncoming = category === 'masuk'
+  const title = isIncoming ? 'Laporan Barang Masuk Terbaru' : 'Laporan Barang Keluar Terbaru'
 
   const rows = useMemo(() => {
     const start = inputDateToRange(startDate, 'start')
     const end = inputDateToRange(endDate, 'end')
     return history
-      .filter((item) => item.kategori === category && isWithinDateRange(item.tanggal, start, end))
+      .filter((item) =>
+        item.kategori === category
+        && isWithinDateRange(item.tanggal, start, end)
+        && (!query.trim() || smartMatchText([item.namaBarang, item.brand, item.barcode, item.keterangan, item.oleh], query)),
+      )
       .sort((a, b) => new Date(b.tanggal).getTime() - new Date(a.tanggal).getTime())
-  }, [category, endDate, history, startDate])
+  }, [category, endDate, history, query, startDate])
+
+  const summary = useMemo(() => {
+    const totalUnits = rows.reduce((sum, item) => sum + item.jumlah, 0)
+    const totalValue = rows.reduce((sum, item) => sum + item.harga * item.jumlah, 0)
+    return { totalUnits, totalValue, count: rows.length }
+  }, [rows])
+
+  const applyPreset = (preset: 'today' | '7d' | 'month') => {
+    const now = new Date()
+    if (preset === 'today') {
+      const t = toInputDate(now)
+      setStartDate(t)
+      setEndDate(t)
+      return
+    }
+    if (preset === '7d') {
+      const past = new Date(now)
+      past.setDate(now.getDate() - 6)
+      setStartDate(toInputDate(past))
+      setEndDate(toInputDate(now))
+      return
+    }
+    const first = new Date(now.getFullYear(), now.getMonth(), 1)
+    setStartDate(toInputDate(first))
+    setEndDate(toInputDate(now))
+  }
 
   if (error) {
     return <ErrorState message={error} onRetry={() => void refresh()} />
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <PageTitle eyebrow="Mutasi Barang" title={title} />
-        <Button type="button" onClick={() => downloadMovementPdf(title, rows)} className="bg-emerald-300 text-slate-950 hover:bg-emerald-200">
+    <div className="space-y-4 pb-6">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+        <PageTitle
+          eyebrow={isIncoming ? 'Mutasi Masuk' : 'Mutasi Keluar'}
+          title={title}
+          subtitle={isIncoming ? 'Riwayat restock & penambahan stok toko.' : 'Riwayat penjualan & pengurangan stok toko.'}
+        />
+        <Button
+          type="button"
+          onClick={() => downloadMovementPdf(title, rows)}
+          className="v3-btn-primary h-11 rounded-2xl bg-blue-600 px-4 text-white hover:bg-blue-500"
+        >
           <FileText className="size-4" />
           Simpan PDF
         </Button>
       </div>
 
-      <GlassPanel className="p-4" glow={category === 'masuk' ? 'emerald' : 'amber'}>
-        <div className="grid gap-3 lg:grid-cols-[1fr_1fr_auto]">
+      {/* V3 Movement Hero Summary */}
+      <section
+        aria-label={isIncoming ? 'Ringkasan barang masuk' : 'Ringkasan barang keluar'}
+        className={cn(
+          'v3-preserve-color rounded-[24px] p-5 text-white shadow-lg',
+          isIncoming
+            ? 'bg-gradient-to-br from-emerald-600 via-emerald-600 to-teal-700'
+            : 'bg-gradient-to-br from-[#1d5eff] via-blue-600 to-indigo-700',
+        )}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white/85">
+            {isIncoming ? <PackagePlus className="size-4" /> : <PackageMinus className="size-4" />}
+            Total {isIncoming ? 'Unit Masuk' : 'Unit Keluar'}
+          </span>
+          <span className="rounded-full bg-white/18 px-2.5 py-0.5 text-xs font-bold">
+            {formatNumber(summary.count)} catatan
+          </span>
+        </div>
+        <strong className="mt-2 block font-mono text-3xl font-extrabold tracking-tight">
+          {isIncoming ? '+' : '-'}{formatNumber(summary.totalUnits)} unit
+        </strong>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-black/16 px-3.5 py-2 text-xs text-white/90">
+          <span>Estimasi nilai mutasi</span>
+          <strong className="font-mono text-sm font-bold">{formatCurrency(summary.totalValue)}</strong>
+        </div>
+      </section>
+
+      {/* Date Range + Quick Presets (Scroll Snap) + Smart Search */}
+      <GlassPanel className="space-y-3 p-4" glow={isIncoming ? 'emerald' : 'amber'}>
+        <div className="scroll-snap-row flex items-center gap-2" data-no-page-swipe="true">
+          <button
+            type="button"
+            onClick={() => applyPreset('today')}
+            className={cn(
+              'scroll-snap-item shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-bold transition',
+              startDate === today && endDate === today
+                ? 'border-blue-500 bg-blue-600 text-white'
+                : 'border-[var(--mobile-border)] bg-[var(--mobile-elevated)] text-[var(--mobile-text)]',
+            )}
+          >
+            Hari Ini
+          </button>
+          <button
+            type="button"
+            onClick={() => applyPreset('7d')}
+            className="scroll-snap-item shrink-0 rounded-full border border-[var(--mobile-border)] bg-[var(--mobile-elevated)] px-3.5 py-1.5 text-xs font-bold text-[var(--mobile-text)] transition hover:border-blue-500"
+          >
+            7 Hari Terakhir
+          </button>
+          <button
+            type="button"
+            onClick={() => applyPreset('month')}
+            className="scroll-snap-item shrink-0 rounded-full border border-[var(--mobile-border)] bg-[var(--mobile-elevated)] px-3.5 py-1.5 text-xs font-bold text-[var(--mobile-text)] transition hover:border-blue-500"
+          >
+            Bulan Ini
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setStartDate(today)
+              setEndDate(today)
+              setQuery('')
+            }}
+            className="scroll-snap-item inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--mobile-border)] bg-[var(--mobile-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--mobile-muted)]"
+          >
+            <RefreshCcw className="size-3" /> Reset
+          </button>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.2fr]">
           <DateField id="start-date" label="Tanggal Awal" value={startDate} onChange={setStartDate} />
           <DateField id="end-date" label="Tanggal Akhir" value={endDate} onChange={setEndDate} />
-          <div className="flex items-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setStartDate(today)
-                setEndDate(today)
-              }}
-              className="h-11 border-white/12 bg-white/[0.07]"
-            >
-              <RefreshCcw className="size-4" />
-              Reset
-            </Button>
+          <div className="space-y-2 sm:col-span-2 lg:col-span-1">
+            <Label htmlFor="movement-search" className="text-white/70">Cari Barang</Label>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-white/42" />
+              <Input
+                id="movement-search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Cari barang, merek, atau catatan..."
+                className="h-11 border-white/12 bg-white/[0.07] pl-10 pr-9 text-white placeholder:text-white/38"
+              />
+              {query && (
+                <button
+                  type="button"
+                  aria-label="Hapus pencarian mutasi"
+                  onClick={() => setQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-white/55 hover:text-white"
+                >
+                  <X className="size-4" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </GlassPanel>
@@ -141,10 +283,10 @@ function MovementReport({ category }: { category: TransactionCategory }) {
             <TableSkeleton />
           </div>
         ) : rows.length ? (
-          <MovementTable rows={rows} onAction={(item, action) => setRevision({ item, action })} />
+          <MovementTable rows={rows} isIncoming={isIncoming} onAction={(item, action) => setRevision({ item, action })} />
         ) : (
           <div className="p-5">
-            <EmptyState title="Data kosong" description="Tidak ada transaksi pada rentang tanggal ini." />
+            <EmptyState title="Data kosong" description="Tidak ada transaksi pada rentang tanggal atau filter ini." />
           </div>
         )}
       </GlassPanel>
@@ -183,17 +325,26 @@ function DateField({
   )
 }
 
-function MovementTable({ rows, onAction }: { rows: HistoryItem[]; onAction: (item: HistoryItem, action: RevisionAction) => void }) {
+function MovementTable({
+  rows,
+  isIncoming,
+  onAction,
+}: {
+  rows: HistoryItem[]
+  isIncoming: boolean
+  onAction: (item: HistoryItem, action: RevisionAction) => void
+}) {
   return (
     <>
       <div className="hidden max-h-[620px] overflow-auto lg:block">
         <Table>
-          <TableHeader className="sticky top-0 z-10 bg-[#17213a]/95">
+          <TableHeader className="sticky top-0 z-10 bg-[#131c31]/95">
             <TableRow className="border-white/10 hover:bg-transparent">
               <TableHead className="text-white/62">No</TableHead>
               <TableHead className="text-white/62">Nama Barang</TableHead>
               <TableHead className="text-white/62">Tanggal</TableHead>
               <TableHead className="text-white/62">Jumlah</TableHead>
+              <TableHead className="text-right text-white/62">Nilai</TableHead>
               <TableHead className="text-right text-white/62">Aksi</TableHead>
             </TableRow>
           </TableHeader>
@@ -202,24 +353,52 @@ function MovementTable({ rows, onAction }: { rows: HistoryItem[]; onAction: (ite
               <TableRow key={item.id} className="border-white/10 hover:bg-white/[0.05]">
                 <TableCell className="font-mono text-white/54">{index + 1}</TableCell>
                 <TableCell>
-                  <p className="font-semibold text-white">{item.namaBarang}</p>
-                  <p className="text-xs text-white/46">{item.brand}</p>
+                  <div className="flex items-center gap-2.5">
+                    <ProductCategoryBadge namaBarang={item.namaBarang} brand={item.brand} size="sm" />
+                    <div>
+                      <p className="font-semibold text-white">{item.namaBarang}</p>
+                      <p className="text-xs text-white/46">{item.brand}{item.keterangan ? ` · ${item.keterangan}` : ''}</p>
+                    </div>
+                  </div>
                 </TableCell>
                 <TableCell className="text-white/62">{dateTimeLabel(item.tanggal)}</TableCell>
-                <TableCell className="font-mono text-white">{item.jumlah}</TableCell>
+                <TableCell>
+                  <Badge className={isIncoming ? 'bg-emerald-500/18 text-emerald-200' : 'bg-rose-500/18 text-rose-200'}>
+                    {isIncoming ? '+' : '-'}{item.jumlah}
+                  </Badge>
+                </TableCell>
+                <TableCell className="text-right font-mono text-white">{formatCurrency(item.harga * item.jumlah)}</TableCell>
                 <TableCell><TransactionActions item={item} onAction={onAction} /></TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       </div>
-      <div className="space-y-3 p-4 lg:hidden">
+      <div className="space-y-3 p-3.5 lg:hidden">
         {rows.map((item) => (
-          <div key={item.id} className="rounded-xl border border-white/10 bg-white/[0.055] p-4">
-            <p className="font-semibold text-white">{item.namaBarang}</p>
-            <p className="text-sm text-white/52">{dateTimeLabel(item.tanggal)}</p>
-            <p className="mt-3 font-mono text-white">Qty {item.jumlah}</p>
-            <TransactionActions item={item} onAction={onAction} />
+          <div key={item.id} className="rounded-2xl border border-[var(--mobile-border)] bg-[var(--mobile-surface)] p-4 shadow-sm">
+            <div className="flex items-start gap-3">
+              <ProductCategoryBadge namaBarang={item.namaBarang} brand={item.brand} size="sm" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-bold text-[var(--mobile-text)]">{item.namaBarang}</p>
+                <p className="mt-0.5 text-xs text-[var(--mobile-muted)]">
+                  {item.brand} · {dateTimeLabel(item.tanggal)}
+                </p>
+                {item.keterangan && <p className="mt-1 text-xs text-[var(--mobile-muted)]">{item.keterangan}</p>}
+              </div>
+              <span className={cn(
+                'shrink-0 rounded-full px-2.5 py-1 font-mono text-xs font-bold',
+                isIncoming
+                  ? 'bg-emerald-500/14 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-rose-500/14 text-rose-700 dark:text-rose-300',
+              )}>
+                {isIncoming ? '+' : '-'}{item.jumlah}
+              </span>
+            </div>
+            <div className="mt-3 flex items-center justify-between border-t border-[var(--mobile-border)] pt-3">
+              <span className="font-mono text-sm font-bold text-[var(--mobile-text)]">{formatCurrency(item.harga * item.jumlah)}</span>
+              <TransactionActions item={item} onAction={onAction} />
+            </div>
           </div>
         ))}
       </div>
@@ -236,54 +415,130 @@ export function OutgoingReportPage() {
 }
 
 export function StockReportPage() {
-  const { products, loading, error, refresh } = useInventory()
+  const { products, storeRole, loading, error, refresh } = useInventory()
+  const canSeeCost = storeRole !== 'cashier'
   const [query, setQuery] = useState('')
-  const filteredProducts = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase('id-ID')
-    if (!normalized) {
-      return products
-    }
+  const [statusFilter, setStatusFilter] = useState<'all' | 'safe' | 'low' | 'empty'>('all')
 
-    return products.filter((product) => product.namaBarang.toLocaleLowerCase('id-ID').startsWith(normalized))
-  }, [products, query])
+  const stockHealth = useMemo(() => getStockHealthSummary(products), [products])
+
+  const filteredProducts = useMemo(() => {
+    const byStatus = products.filter(product => {
+      if (statusFilter === 'safe') return product.stok > 5
+      if (statusFilter === 'low') return product.stok > 0 && product.stok <= 5
+      if (statusFilter === 'empty') return product.stok === 0
+      return true
+    })
+    if (!query.trim()) return byStatus
+    return smartSearchProducts(byStatus, query).map(m => m.item)
+  }, [products, query, statusFilter])
+
+  const filteredUnits = useMemo(
+    () => filteredProducts.reduce((sum, item) => sum + item.stok, 0),
+    [filteredProducts],
+  )
+  const filteredValue = useMemo(() => getStockValue(filteredProducts), [filteredProducts])
+  const filteredCostValue = useMemo(
+    () => filteredProducts.reduce(
+      (sum, item) => sum + (item.hargaModal != null && item.hargaModal >= 0 ? item.hargaModal * item.stok : 0),
+      0,
+    ),
+    [filteredProducts],
+  )
+  const hasCostItems = useMemo(
+    () => filteredProducts.some(item => item.hargaModal != null && item.hargaModal >= 0),
+    [filteredProducts],
+  )
 
   if (error) {
     return <ErrorState message={error} onRetry={() => void refresh()} />
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <PageTitle eyebrow="Inventory" title="Laporan Stok Barang" />
-        <Button type="button" onClick={() => downloadStockPdf('Laporan Stok Barang', filteredProducts)} className="bg-emerald-300 text-slate-950 hover:bg-emerald-200">
+    <div className="space-y-4 pb-6">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+        <PageTitle eyebrow="Inventory" title="Laporan Stok Barang" subtitle="Nilai persediaan & kondisi stok terkini." />
+        <Button
+          type="button"
+          onClick={() => downloadStockPdf('Laporan Stok Barang', filteredProducts)}
+          className="v3-btn-primary h-11 rounded-2xl bg-blue-600 px-4 text-white hover:bg-blue-500"
+        >
           <FileText className="size-4" />
           Simpan PDF
         </Button>
       </div>
 
-      <section className="grid gap-4 lg:grid-cols-[1fr_20rem]">
-        <GlassPanel className="p-4" glow="cyan">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-white/42" />
-            <Input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Cari awalan nama barang"
-              className="h-11 border-white/12 bg-white/[0.07] pl-10 text-white placeholder:text-white/38"
-            />
+      {/* V3 Stock Value Hero */}
+      <section className="revenue-hero" aria-label="Ringkasan nilai stok">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-100">
+            <PackageCheck className="size-4" /> Nilai Persediaan Jual
+          </span>
+          <span className="rounded-full bg-white/18 px-2.5 py-0.5 text-xs font-bold text-white">
+            {formatNumber(filteredProducts.length)} SKU · {formatNumber(filteredUnits)} unit
+          </span>
+        </div>
+        <strong className="revenue-hero-amount">{formatCurrency(filteredValue)}</strong>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-blue-100/90">
+          <span>Aman {stockHealth.safeCount}</span>
+          <span>·</span>
+          <span>Menipis {stockHealth.lowCount}</span>
+          <span>·</span>
+          <span>Habis {stockHealth.emptyCount}</span>
+        </div>
+        {canSeeCost && hasCostItems && (
+          <div className="mt-3 flex items-center justify-between rounded-2xl bg-black/18 px-3.5 py-2 text-xs text-blue-50">
+            <span className="inline-flex items-center gap-1.5"><Lock className="size-3.5" /> Nilai Modal Stok (Pribadi)</span>
+            <strong className="font-mono font-bold text-emerald-300">{formatCurrency(filteredCostValue)}</strong>
           </div>
-        </GlassPanel>
-        <GlassPanel className="grid grid-cols-2 gap-3 p-4" glow="emerald">
-          <div>
-            <p className="text-sm text-white/50">Produk</p>
-            <p className="font-mono text-2xl font-semibold text-white">{formatNumber(filteredProducts.length)}</p>
-          </div>
-          <div>
-            <p className="text-sm text-white/50">Nilai Stok</p>
-            <p className="font-mono text-lg font-semibold text-emerald-100">{formatCurrency(getStockValue(filteredProducts))}</p>
-          </div>
-        </GlassPanel>
+        )}
       </section>
+
+      {/* Sticky Smart Search + Scroll-Snap Stock Status Filter */}
+      <div className="sticky-subbar space-y-2.5 lg:static lg:m-0 lg:border-0 lg:bg-transparent lg:p-0">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-[var(--mobile-muted)]" />
+          <Input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Cari pintar nama barang, brand, kategori (toleran typo)"
+            className="h-11 rounded-2xl border-[var(--mobile-border)] bg-[var(--mobile-surface)] pl-10 pr-9 text-[var(--mobile-text)]"
+          />
+          {query && (
+            <button
+              type="button"
+              aria-label="Bersihkan pencarian stok"
+              onClick={() => setQuery('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[var(--mobile-muted)]"
+            >
+              <X className="size-4" />
+            </button>
+          )}
+        </div>
+        <div className="scroll-snap-row flex items-center gap-2" data-no-page-swipe="true" role="group" aria-label="Filter kondisi stok">
+          {([
+            ['all', `Semua (${products.length})`],
+            ['safe', `Aman (${stockHealth.safeCount})`],
+            ['low', `Menipis (${stockHealth.lowCount})`],
+            ['empty', `Habis (${stockHealth.emptyCount})`],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={statusFilter === key}
+              onClick={() => setStatusFilter(key)}
+              className={cn(
+                'scroll-snap-item shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-bold transition',
+                statusFilter === key
+                  ? 'border-blue-500 bg-blue-600 text-white'
+                  : 'border-[var(--mobile-border)] bg-[var(--mobile-surface)] text-[var(--mobile-text)]',
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       <GlassPanel className="overflow-hidden p-0" glow="cyan">
         {loading ? (
@@ -307,45 +562,69 @@ function StockTable({ products }: { products: Product[] }) {
     <>
       <div className="hidden max-h-[640px] overflow-auto lg:block">
         <Table>
-          <TableHeader className="sticky top-0 z-10 bg-[#17213a]/95">
+          <TableHeader className="sticky top-0 z-10 bg-[#131c31]/95">
             <TableRow className="border-white/10 hover:bg-transparent">
               <TableHead className="w-[60px] text-white/62">ID</TableHead>
               <TableHead className="text-white/62">Nama</TableHead>
               <TableHead className="text-white/62">Brand</TableHead>
               <TableHead className="text-white/62">Stok</TableHead>
               <TableHead className="text-right text-white/62">Harga</TableHead>
+              <TableHead className="text-right text-white/62">Nilai Stok</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {products.map((product, index) => (
               <TableRow key={product.id} className="border-white/10 hover:bg-white/[0.05]">
                 <TableCell className="font-mono text-white/54">{index + 1}</TableCell>
-                <TableCell className="font-semibold text-white">{product.namaBarang}</TableCell>
+                <TableCell>
+                  <div className="flex items-center gap-2.5">
+                    <ProductCategoryBadge namaBarang={product.namaBarang} brand={product.brand} size="sm" />
+                    <span className="font-semibold text-white">{product.namaBarang}</span>
+                  </div>
+                </TableCell>
                 <TableCell className="text-white/68">{product.brand}</TableCell>
                 <TableCell>
-                  <Badge className={product.stok <= 5 ? 'bg-amber-300/16 text-amber-100' : 'bg-emerald-300/14 text-emerald-100'}>
+                  <Badge className={product.stok === 0 ? 'bg-rose-400/18 text-rose-200' : product.stok <= 5 ? 'bg-amber-300/16 text-amber-100' : 'bg-emerald-300/14 text-emerald-100'}>
                     {product.stok}
                   </Badge>
                 </TableCell>
                 <TableCell className="text-right font-mono text-white">{formatCurrency(product.harga)}</TableCell>
+                <TableCell className="text-right font-mono text-blue-300">{formatCurrency(product.harga * product.stok)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       </div>
-      <div className="space-y-3 p-4 lg:hidden">
-        {products.map((product) => (
-          <div key={product.id} className="rounded-xl border border-white/10 bg-white/[0.055] p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="truncate font-semibold text-white">{product.namaBarang}</p>
-                <p className="text-sm text-white/52">{product.brand}</p>
+      <div className="space-y-3 p-3.5 lg:hidden">
+        {products.map((product) => {
+          const cat = getProductCategoryMeta(product.namaBarang, product.brand)
+          const tone = product.stok === 0 ? 'empty' : product.stok <= 5 ? 'low' : 'safe'
+          const ratio = Math.min(100, Math.max(product.stok > 0 ? 12 : 4, Math.round((product.stok / 25) * 100)))
+          return (
+            <div key={product.id} className="rounded-2xl border border-[var(--mobile-border)] bg-[var(--mobile-surface)] p-4 shadow-sm">
+              <div className="flex items-start gap-3">
+                <ProductCategoryBadge namaBarang={product.namaBarang} brand={product.brand} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold text-[var(--mobile-text)]">{product.namaBarang}</p>
+                  <p className="text-xs text-[var(--mobile-muted)]">{product.brand} · {cat.label}</p>
+                </div>
+                <span className={`stock-pill ${tone}`}>
+                  {product.stok === 0 ? 'Habis' : product.stok <= 5 ? 'Menipis' : 'Aman'} · {product.stok}
+                </span>
               </div>
-              <Badge className="bg-cyan-300/14 text-cyan-100">{product.stok}</Badge>
+              <div className="my-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--mobile-elevated)]" aria-hidden="true">
+                <div
+                  className={tone === 'empty' ? 'h-full rounded-full bg-rose-500' : tone === 'low' ? 'h-full rounded-full bg-amber-500' : 'h-full rounded-full bg-emerald-500'}
+                  style={{ width: `${ratio}%` }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-[var(--mobile-muted)]">Harga: <strong className="font-mono text-[var(--mobile-text)]">{formatCurrency(product.harga)}</strong></span>
+                <span className="text-[var(--mobile-muted)]">Nilai: <strong className="font-mono text-blue-600 dark:text-blue-300">{formatCurrency(product.harga * product.stok)}</strong></span>
+              </div>
             </div>
-            <p className="mt-3 font-mono text-white">{formatCurrency(product.harga)}</p>
-          </div>
-        ))}
+          )
+        })}
       </div>
     </>
   )
@@ -355,19 +634,17 @@ export function RevenueAnnualPage() {
   const { history, loading, error, refresh } = useInventory()
   const currentYear = new Date().getFullYear()
   const [year, setYear] = useState(String(currentYear))
-  const rows = useMemo(() => {
-    const numericYear = Number(year)
-    return getRevenueRowsByRange(
-      history,
-      new Date(numericYear, 0, 1, 0, 0, 0, 0),
-      new Date(numericYear, 11, 31, 23, 59, 59, 999),
-    )
-  }, [history, year])
+  const numericYear = Number(year)
+  const rangeStart = useMemo(() => new Date(numericYear, 0, 1, 0, 0, 0, 0), [numericYear])
+  const rangeEnd = useMemo(() => new Date(numericYear, 11, 31, 23, 59, 59, 999), [numericYear])
+  const rows = useMemo(() => getRevenueRowsByRange(history, rangeStart, rangeEnd), [history, rangeEnd, rangeStart])
   const total = getTotalRevenue(rows)
 
   return (
     <RevenueReportShell
       title={`Laporan Pendapatan Tahunan ${year}`}
+      rangeStart={rangeStart}
+      rangeEnd={rangeEnd}
       loading={loading}
       error={error}
       onRetry={refresh}
@@ -394,15 +671,16 @@ export function RevenueAnnualPage() {
 export function RevenueDailyPage() {
   const { history, loading, error, refresh } = useInventory()
   const [date, setDate] = useState(toInputDate(new Date()))
-  const rows = useMemo(
-    () => getRevenueRowsByRange(history, startOfDay(inputDateToRange(date, 'start')), endOfDay(inputDateToRange(date, 'start'))),
-    [date, history],
-  )
+  const rangeStart = useMemo(() => startOfDay(inputDateToRange(date, 'start')), [date])
+  const rangeEnd = useMemo(() => endOfDay(inputDateToRange(date, 'start')), [date])
+  const rows = useMemo(() => getRevenueRowsByRange(history, rangeStart, rangeEnd), [history, rangeEnd, rangeStart])
   const total = getTotalRevenue(rows)
 
   return (
     <RevenueReportShell
       title={`Laporan Pendapatan Harian (${date})`}
+      rangeStart={rangeStart}
+      rangeEnd={rangeEnd}
       loading={loading}
       error={error}
       onRetry={refresh}
@@ -419,13 +697,15 @@ export function RevenueWeeklyPage() {
   const [month, setMonth] = useState(String(now.getMonth()))
   const [week, setWeek] = useState(String(Math.min(Math.ceil(now.getDate() / 7), 4)))
   const year = now.getFullYear()
-  const range = getWeekRange(year, Number(month), Number(week))
+  const range = useMemo(() => getWeekRange(year, Number(month), Number(week)), [month, week, year])
   const rows = useMemo(() => getRevenueRowsByRange(history, range.start, range.end), [history, range.end, range.start])
   const total = getTotalRevenue(rows)
 
   return (
     <RevenueReportShell
       title={`Laporan Pendapatan Mingguan (${indonesiaMonths[Number(month)]}, Minggu ke-${week})`}
+      rangeStart={range.start}
+      rangeEnd={range.end}
       loading={loading}
       error={error}
       onRetry={refresh}
@@ -468,15 +748,16 @@ export function RevenueMonthlyPage() {
   const now = new Date()
   const [month, setMonth] = useState(String(now.getMonth()))
   const year = now.getFullYear()
-  const rows = useMemo(
-    () => getRevenueRowsByRange(history, startOfMonth(year, Number(month)), endOfMonth(year, Number(month))),
-    [history, month, year],
-  )
+  const rangeStart = useMemo(() => startOfMonth(year, Number(month)), [month, year])
+  const rangeEnd = useMemo(() => endOfMonth(year, Number(month)), [month, year])
+  const rows = useMemo(() => getRevenueRowsByRange(history, rangeStart, rangeEnd), [history, rangeEnd, rangeStart])
   const total = getTotalRevenue(rows)
 
   return (
     <RevenueReportShell
       title={`Laporan Pendapatan Bulanan ${indonesiaMonths[Number(month)]}`}
+      rangeStart={rangeStart}
+      rangeEnd={rangeEnd}
       loading={loading}
       error={error}
       onRetry={refresh}
@@ -502,6 +783,8 @@ export function RevenueMonthlyPage() {
 
 function RevenueReportShell({
   title,
+  rangeStart,
+  rangeEnd,
   loading,
   error,
   onRetry,
@@ -510,6 +793,8 @@ function RevenueReportShell({
   controls,
 }: {
   title: string
+  rangeStart: Date
+  rangeEnd: Date
   loading: boolean
   error: string | null
   onRetry: () => Promise<void>
@@ -517,9 +802,25 @@ function RevenueReportShell({
   total: number
   controls: ReactNode
 }) {
-  const { history } = useInventory()
+  const { history, products, storeRole } = useInventory()
+  const canSeeProfit = storeRole !== 'cashier'
+  const [query, setQuery] = useState('')
   const [revision, setRevision] = useState<{ item: HistoryItem; action: RevisionAction } | null>(null)
   const historyById = useMemo(() => new Map(history.map(item => [item.id, item])), [history])
+  const split = useMemo(() => getPaymentSplit(history, rangeStart, rangeEnd), [history, rangeEnd, rangeStart])
+  const profit = useMemo(() => getProfitSummary(history, products, rangeStart, rangeEnd), [history, products, rangeEnd, rangeStart])
+
+  const filteredRows = useMemo(() => {
+    if (!query.trim()) return rows
+    return rows.filter(row => {
+      const h = historyById.get(row.id)
+      return smartMatchText([row.namaBarang, h?.brand, h?.keterangan, h?.oleh], query)
+    })
+  }, [historyById, query, rows])
+
+  const totalUnits = useMemo(() => filteredRows.reduce((sum, r) => sum + r.qty, 0), [filteredRows])
+  const visibleTotal = useMemo(() => (query.trim() ? getTotalRevenue(filteredRows) : total), [filteredRows, query, total])
+
   const openRevision = (id: string, action: RevisionAction) => {
     const item = historyById.get(id)
     if (item) setRevision({ item, action })
@@ -529,48 +830,97 @@ function RevenueReportShell({
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <PageTitle eyebrow="Revenue" title={title} />
+    <div className="space-y-4 pb-6">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+        <PageTitle eyebrow="Pendapatan" title={title} />
         <RevenueTabs />
       </div>
 
-      <section className="grid gap-4 lg:grid-cols-[1fr_20rem]">
-        <GlassPanel className="p-4" glow="cyan">
-          {controls}
-        </GlassPanel>
-        <GlassPanel className="p-4" glow="emerald">
-          <div className="flex items-center gap-3">
-            <div className="flex size-11 items-center justify-center rounded-2xl bg-emerald-300/12 text-emerald-100">
-              <TrendingUp className="size-5" />
+      {/* V3 Electric Blue Revenue Hero */}
+      <section className="revenue-hero" aria-label="Total pendapatan periode">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-100">
+            <TrendingUp className="size-4" /> Total Pendapatan
+          </span>
+          <span className="rounded-full bg-white/18 px-2.5 py-0.5 text-xs font-bold text-white">
+            {formatNumber(filteredRows.length)} trx · {formatNumber(totalUnits)} unit
+          </span>
+        </div>
+        <strong className="revenue-hero-amount" aria-live="polite">
+          {formatCurrency(visibleTotal)}
+        </strong>
+        {split.grandTotal > 0 && (
+          <div className="mt-2 space-y-1.5">
+            <div className="hero-split-bar" aria-hidden="true">
+              <span className="hero-split-qris" style={{ width: `${split.qrisPct}%` }} />
+              <span className="hero-split-cash" style={{ width: `${split.cashPct}%` }} />
             </div>
-            <div className="min-w-0">
-              <p className="text-sm text-white/50">Total Pendapatan</p>
-              <p className="truncate font-mono text-xl font-semibold text-emerald-100" aria-live="polite">
-                {formatCurrency(total)}
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-blue-100/95">
+              <span>● QRIS {split.qrisPct}% ({formatCurrency(split.qrisTotal)})</span>
+              <span>● Tunai {split.cashPct}% ({formatCurrency(split.cashTotal)})</span>
             </div>
           </div>
-        </GlassPanel>
+        )}
+        {canSeeProfit && profit.hasCostData && (
+          <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-black/18 px-3.5 py-2 text-xs text-blue-50">
+            <span className="inline-flex items-center gap-1.5">
+              <Lock className="size-3.5" /> Estimasi Profit ({profit.marginPct.toFixed(1)}%)
+            </span>
+            <strong className="font-mono font-bold text-emerald-300">
+              {profit.totalProfit >= 0 ? '+' : ''}{formatCurrency(profit.totalProfit)}
+            </strong>
+          </div>
+        )}
       </section>
 
-      <div className="flex justify-end">
-        <Button type="button" onClick={() => downloadRevenuePdf(title, rows, total)} className="bg-emerald-300 text-slate-950 hover:bg-emerald-200">
-          <FileText className="size-4" />
-          Simpan PDF
-        </Button>
-      </div>
+      {/* Filter Controls + Smart Search + V3 Simpan PDF */}
+      <GlassPanel className="space-y-3 p-4" glow="cyan">
+        <div className="grid gap-3 lg:grid-cols-[1fr_1fr_auto] lg:items-end">
+          <div>{controls}</div>
+          <div className="space-y-2">
+            <Label htmlFor="revenue-search" className="text-white/70">Cari Transaksi</Label>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-white/42" />
+              <Input
+                id="revenue-search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Cari barang, brand, atau metode..."
+                className="h-11 border-white/12 bg-white/[0.07] pl-10 pr-9 text-white placeholder:text-white/38"
+              />
+              {query && (
+                <button
+                  type="button"
+                  aria-label="Hapus pencarian pendapatan"
+                  onClick={() => setQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-white/55 hover:text-white"
+                >
+                  <X className="size-4" />
+                </button>
+              )}
+            </div>
+          </div>
+          <Button
+            type="button"
+            onClick={() => downloadRevenuePdf(title, filteredRows, visibleTotal)}
+            className="v3-btn-primary h-11 rounded-2xl bg-blue-600 px-5 text-white hover:bg-blue-500"
+          >
+            <FileText className="size-4" />
+            Simpan PDF
+          </Button>
+        </div>
+      </GlassPanel>
 
       <GlassPanel className="overflow-hidden p-0" glow="violet">
         {loading ? (
           <div className="p-5">
             <TableSkeleton />
           </div>
-        ) : rows.length ? (
-          <RevenueTable rows={rows} historyById={historyById} onAction={openRevision} />
+        ) : filteredRows.length ? (
+          <RevenueTable rows={filteredRows} historyById={historyById} onAction={openRevision} />
         ) : (
           <div className="p-5">
-            <EmptyState title="Pendapatan kosong" description="Tidak ada transaksi keluar pada periode ini." />
+            <EmptyState title="Pendapatan kosong" description="Tidak ada transaksi keluar pada periode atau pencarian ini." />
           </div>
         )}
       </GlassPanel>
@@ -584,7 +934,7 @@ function RevenueTable({ rows, historyById, onAction }: { rows: RevenueRow[]; his
     <>
       <div className="hidden max-h-[620px] overflow-auto lg:block">
         <Table>
-          <TableHeader className="sticky top-0 z-10 bg-[#17213a]/95">
+          <TableHeader className="sticky top-0 z-10 bg-[#131c31]/95">
             <TableRow className="border-white/10 hover:bg-transparent">
               <TableHead className="text-white/62">Tanggal</TableHead>
               <TableHead className="text-white/62">Nama Barang</TableHead>
@@ -595,33 +945,59 @@ function RevenueTable({ rows, historyById, onAction }: { rows: RevenueRow[]; his
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((row) => (
-              <TableRow key={row.id} className="border-white/10 hover:bg-white/[0.05]">
-                <TableCell className="text-white/62">{dateTimeLabel(row.tanggal)}</TableCell>
-                <TableCell className="font-semibold text-white">{row.namaBarang}</TableCell>
-                <TableCell className="font-mono text-white">{row.qty}</TableCell>
-                <TableCell className="text-right font-mono text-white/72">{formatCurrency(row.harga)}</TableCell>
-                <TableCell className="text-right font-mono text-white">{formatCurrency(row.total)}</TableCell>
-                <TableCell>{historyById.has(row.id) && <TransactionActions item={historyById.get(row.id)!} onAction={(_, action) => onAction(row.id, action)} />}</TableCell>
-              </TableRow>
-            ))}
+            {rows.map((row) => {
+              const historyItem = historyById.get(row.id)
+              return (
+                <TableRow key={row.id} className="border-white/10 hover:bg-white/[0.05]">
+                  <TableCell className="text-white/62">{dateTimeLabel(row.tanggal)}</TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-2.5">
+                      <ProductCategoryBadge namaBarang={row.namaBarang} brand={historyItem?.brand} size="sm" />
+                      <div>
+                        <p className="font-semibold text-white">{row.namaBarang}</p>
+                        {historyItem && (
+                          <p className="text-xs text-white/46">
+                            {historyItem.brand}{isQrisHistoryItem(historyItem) ? ' · QRIS' : ' · Tunai'}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </TableCell>
+                  <TableCell className="font-mono text-white">{row.qty}</TableCell>
+                  <TableCell className="text-right font-mono text-white/72">{formatCurrency(row.harga)}</TableCell>
+                  <TableCell className="text-right font-mono font-semibold text-white">{formatCurrency(row.total)}</TableCell>
+                  <TableCell>{historyItem && <TransactionActions item={historyItem} onAction={(_, action) => onAction(row.id, action)} />}</TableCell>
+                </TableRow>
+              )
+            })}
           </TableBody>
         </Table>
       </div>
-      <div className="space-y-3 p-4 lg:hidden">
-        {rows.map((row) => (
-          <div key={row.id} className="rounded-xl border border-white/10 bg-white/[0.055] p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="truncate font-semibold text-white">{row.namaBarang}</p>
-                <p className="text-sm text-white/52">{dateTimeLabel(row.tanggal)}</p>
+      <div className="space-y-3 p-3.5 lg:hidden">
+        {rows.map((row) => {
+          const historyItem = historyById.get(row.id)
+          const qris = historyItem ? isQrisHistoryItem(historyItem) : false
+          return (
+            <div key={row.id} className="rounded-2xl border border-[var(--mobile-border)] bg-[var(--mobile-surface)] p-4 shadow-sm">
+              <div className="flex items-start gap-3">
+                <ProductCategoryBadge namaBarang={row.namaBarang} brand={historyItem?.brand} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold text-[var(--mobile-text)]">{row.namaBarang}</p>
+                  <p className="mt-0.5 text-xs text-[var(--mobile-muted)]">
+                    {dateTimeLabel(row.tanggal)} · {qris ? 'QRIS' : 'Tunai'}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full bg-blue-500/14 px-2.5 py-1 font-mono text-xs font-bold text-blue-600 dark:text-blue-300">
+                  {row.qty}×
+                </span>
               </div>
-              <Badge className="bg-emerald-300/14 text-emerald-100">{row.qty}</Badge>
+              <div className="mt-3 flex items-center justify-between border-t border-[var(--mobile-border)] pt-3">
+                <span className="font-mono text-base font-bold text-[var(--mobile-text)]">{formatCurrency(row.total)}</span>
+                {historyItem && <TransactionActions item={historyItem} onAction={(_, action) => onAction(row.id, action)} />}
+              </div>
             </div>
-            <p className="mt-3 text-right font-mono text-white">{formatCurrency(row.total)}</p>
-            {historyById.has(row.id) && <TransactionActions item={historyById.get(row.id)!} onAction={(_, action) => onAction(row.id, action)} />}
-          </div>
-        ))}
+          )
+        })}
       </div>
     </>
   )

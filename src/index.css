@@ -1591,3 +1591,32 @@ html.light .recharts-cartesian-grid line { stroke: #e2e8f0; }
   @keyframes voice-orb-pulse { 50% { box-shadow: 0 0 0 14px color-mix(in srgb, var(--mobile-primary) 12%, transparent); } }
   button:focus-visible, a:focus-visible { outline: 2px solid var(--mobile-primary); outline-offset: 2px; }
 }
+
+/* V3.1 Mobile Native Primitives: Scroll Snap & Sticky Sub-bars */
+.scroll-snap-row {
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.scroll-snap-row::-webkit-scrollbar {
+  display: none;
+}
+.scroll-snap-item {
+  scroll-snap-align: start;
+}
+
+@media (max-width: 1023px) {
+  .sticky-subbar {
+    position: sticky;
+    top: calc(64px + env(safe-area-inset-top));
+    z-index: 20;
+    margin-left: -16px;
+    margin-right: -16px;
+    padding: 8px 16px 10px;
+    background: color-mix(in srgb, var(--mobile-bg) 92%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid color-mix(in srgb, var(--mobile-border) 75%, transparent);
+  }
+}

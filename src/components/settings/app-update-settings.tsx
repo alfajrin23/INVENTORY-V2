@@ -57,7 +57,7 @@ export function AppUpdateSettings() {
     setChecking(true)
     setStatus('Memeriksa versi APK di GitHub Releases...')
     try {
-      const check = await checkAvailableAppUpdate(currentVersion)
+      const check = await checkAvailableAppUpdate(currentVersion, { forceLatestFallback: true })
       localStorage.setItem(UPDATE_CHECK_KEY, String(Date.now()))
       setResult(check)
       if (!check.latestRelease) {

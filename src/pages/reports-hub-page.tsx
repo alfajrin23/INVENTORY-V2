@@ -12,7 +12,7 @@ import {
   TrendingDown,
   TrendingUp,
 } from 'lucide-react'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 
 import { GlassPanel } from '@/components/shared/glass-panel'
@@ -22,10 +22,12 @@ import {
   getProfitSummary,
   getStockHealthSummary,
   getStockValue,
+  isQrisHistoryItem,
 } from '@/lib/analytics'
 import { formatCurrency, formatNumber, isWithinDateRange } from '@/lib/format'
 import { routes } from '@/lib/navigation'
 import { buildRestockRecommendations } from '@/lib/restock'
+import { demoEnabled, supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 
 const reportCards = [
@@ -92,6 +94,55 @@ export function ReportsHubPage() {
     () => buildRestockRecommendations(products, history, activeStore?.id),
     [activeStore?.id, history, products],
   )
+  const fallbackQrisCount = useMemo(
+    () => history.filter(
+      item => item.kategori === 'keluar'
+        && isWithinDateRange(item.tanggal, monthly.currentStart, monthly.currentEnd)
+        && isQrisHistoryItem(item),
+    ).length,
+    [history, monthly.currentEnd, monthly.currentStart],
+  )
+  const [liveQrisSummary, setLiveQrisSummary] = useState<{ storeId: string; total: number; count: number } | null>(null)
+
+  useEffect(() => {
+    const storeId = activeStore?.id
+    if (demoEnabled || !supabase || !storeId) {
+      setLiveQrisSummary(null)
+      return
+    }
+    let cancelled = false
+    const wibOffset = 7 * 60 * 60 * 1000
+    const nowWib = new Date(Date.now() + wibOffset)
+    const startIso = new Date(Date.UTC(nowWib.getUTCFullYear(), nowWib.getUTCMonth(), 1) - wibOffset).toISOString()
+    const endIso = new Date(Date.UTC(nowWib.getUTCFullYear(), nowWib.getUTCMonth() + 1, 1) - wibOffset).toISOString()
+
+    void (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('qris_payments')
+          .select('gross_amount')
+          .eq('store_id', storeId)
+          .eq('status', 'paid')
+          .gte('paid_at', startIso)
+          .lt('paid_at', endIso)
+          .limit(1000)
+        if (error || cancelled || !Array.isArray(data)) return
+        const total = data.reduce((sum, row) => sum + Number(row.gross_amount || 0), 0)
+        setLiveQrisSummary({ storeId, total, count: data.length })
+      } catch {
+        // Fallback smoothly to history-based QRIS split
+      }
+    })()
+
+    return () => { cancelled = true }
+  }, [activeStore?.id])
+
+  const qrisMonthTotal = liveQrisSummary && liveQrisSummary.storeId === activeStore?.id
+    ? liveQrisSummary.total
+    : monthly.paymentSplit.qrisTotal
+  const qrisMonthCount = liveQrisSummary && liveQrisSummary.storeId === activeStore?.id
+    ? liveQrisSummary.count
+    : fallbackQrisCount
 
   const monthIncomingUnits = useMemo(
     () => history
@@ -313,7 +364,16 @@ export function ReportsHubPage() {
             <span className="report-icon incoming"><ShoppingCart /></span>
             <span>
               <strong>Belanja</strong>
-              <small>Daftar barang yang perlu dibeli/restock</small>
+              <small>{stockHealth.emptyCount} habis · {stockHealth.lowCount} menipis perlu restock</small>
+            </span>
+            <span className="shrink-0 text-right">
+              <strong className={cn(
+                'block font-mono text-xs font-bold',
+                restockItems.length > 0 ? 'text-amber-600 dark:text-amber-300' : 'text-emerald-600 dark:text-emerald-300',
+              )}>
+                {formatNumber(restockItems.length)} item
+              </strong>
+              <small className="block text-[10px] text-[var(--mobile-muted)]">prioritas</small>
             </span>
             <ChevronRight size={17} />
           </Link>
@@ -321,7 +381,15 @@ export function ReportsHubPage() {
             <span className="report-icon info"><QrCode /></span>
             <span>
               <strong>Transaksi QRIS</strong>
-              <small>Rekap bulanan &amp; transfer akhir bulan</small>
+              <small>Rekap {monthly.monthLabel} · siap salin TF</small>
+            </span>
+            <span className="shrink-0 text-right">
+              <strong className="block font-mono text-xs font-bold text-blue-600 dark:text-blue-300">
+                {formatCurrency(qrisMonthTotal)}
+              </strong>
+              <small className="block text-[10px] text-[var(--mobile-muted)]">
+                {formatNumber(qrisMonthCount)} trx
+              </small>
             </span>
             <ChevronRight size={17} />
           </Link>

@@ -3,6 +3,7 @@ import { LocalNotifications } from '@capacitor/local-notifications'
 import { Check, CheckCircle2, Flame, PackageCheck, PackageX, Search, ShoppingCart, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
+import { BottomSheetDragHandle } from '@/components/shared/mobile-gestures'
 import { ProductCategoryBadge } from '@/components/shared/product-category-badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -19,6 +20,7 @@ import { useToast } from '@/hooks/use-toast'
 import { clearShoppingNotification, showShoppingNotification } from '@/lib/android-notifications'
 import { formatNumber } from '@/lib/format'
 import { buildRestockRecommendations, type RestockRecommendation, type RestockStatus } from '@/lib/restock'
+import { smartMatchText } from '@/lib/smart-search'
 import { cn } from '@/lib/utils'
 
 type ShoppingFilter = 'semua' | RestockStatus
@@ -114,11 +116,10 @@ export function ShoppingPage() {
   }, [mode.active, recommendations])
 
   const filtered = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase('id-ID')
     return recommendations.filter(item => {
       if (filter !== 'semua' && item.status !== filter) return false
-      if (!needle) return true
-      return `${item.name} ${item.brand} ${item.barcode}`.toLocaleLowerCase('id-ID').includes(needle)
+      if (!query.trim()) return true
+      return smartMatchText([item.name, item.brand, item.barcode], query)
     })
   }, [filter, query, recommendations])
 
@@ -338,7 +339,8 @@ export function ShoppingPage() {
       ) : null}
 
       <Dialog open={Boolean(selected)} onOpenChange={open => { if (!open && !saving) setSelected(null) }}>
-        <DialogContent className="border-white/12 bg-[#131c31]/98 text-white sm:max-w-sm">
+        <DialogContent className="border-white/12 bg-[#131c31]/98 text-white sm:max-w-sm max-lg:top-auto max-lg:bottom-0 max-lg:left-0 max-lg:max-w-none max-lg:translate-x-0 max-lg:translate-y-0 max-lg:rounded-b-none max-lg:rounded-t-3xl">
+          <BottomSheetDragHandle onDismiss={() => { if (!saving) setSelected(null) }} />
           <DialogHeader>
             <DialogTitle>Berapa barang yang dibeli?</DialogTitle>
             <DialogDescription className="text-white/58">Stok baru ditambahkan setelah Anda menekan Tambah ke Stok.</DialogDescription>

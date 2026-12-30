@@ -13,7 +13,9 @@ import { useInventory } from '@/hooks/use-inventory'
 import { dateTimeLabel, formatCurrency } from '@/lib/format'
 import { getInventoryRepository } from '@/lib/inventory-service'
 import { routes } from '@/lib/navigation'
+import { smartMatchText } from '@/lib/smart-search'
 import type { AuditLog } from '@/lib/types'
+import { cn } from '@/lib/utils'
 
 type LogFilter = 'all' | AuditLog['entity']
 
@@ -81,10 +83,9 @@ export function LogsInputPage() {
   }, [loadLogs])
 
   const visibleLogs = useMemo(() => {
-    const normalized = deferredSearch.trim().toLocaleLowerCase('id-ID')
     return logs.filter(log =>
       (filter === 'all' || log.entity === filter)
-      && (!normalized || `${auditName(log)} ${log.action} ${log.entity}`.toLocaleLowerCase('id-ID').includes(normalized)),
+      && (!deferredSearch.trim() || smartMatchText([auditName(log), log.action, log.entity, log.actorName], deferredSearch)),
     )
   }, [deferredSearch, filter, logs])
 
@@ -114,14 +115,14 @@ export function LogsInputPage() {
         </div>
       </div>
 
-      <GlassPanel className="p-4" glow="cyan">
+      <GlassPanel className="space-y-3 p-4" glow="cyan">
         <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-white/42" />
             <Input
               value={search}
               onChange={event => setSearch(event.target.value)}
-              placeholder="Cari aktivitas"
+              placeholder="Cari aktivitas (toleran typo)"
               aria-label="Cari logs input"
               className="h-11 border-white/12 bg-white/[0.07] pl-10 text-white"
             />
@@ -138,6 +139,28 @@ export function LogsInputPage() {
               <SelectItem value="store">Toko</SelectItem>
             </SelectContent>
           </Select>
+        </div>
+        <div className="scroll-snap-row flex items-center gap-2 lg:hidden" data-no-page-swipe="true">
+          {([
+            ['all', 'Semua'],
+            ['transaction', 'Transaksi'],
+            ['product', 'Barang'],
+            ['store', 'Toko'],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setFilter(key)}
+              className={cn(
+                'scroll-snap-item shrink-0 rounded-full border px-3 py-1.5 text-xs font-bold transition',
+                filter === key
+                  ? 'border-blue-500 bg-blue-600 text-white'
+                  : 'border-[var(--mobile-border)] bg-[var(--mobile-elevated)] text-[var(--mobile-text)]',
+              )}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </GlassPanel>
 

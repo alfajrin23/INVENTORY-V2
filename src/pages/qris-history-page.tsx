@@ -3,6 +3,7 @@ import {
   Activity,
   BarChart3,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -12,6 +13,7 @@ import {
   QrCode,
   RefreshCw,
   Search,
+  XCircle,
 } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
@@ -20,9 +22,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { GlassPanel } from '@/components/shared/glass-panel'
+import { TableSkeleton } from '@/components/shared/data-state'
+import { BottomSheetDragHandle } from '@/components/shared/mobile-gestures'
 import { useInventory } from '@/hooks/use-inventory'
 import { useToast } from '@/hooks/use-toast'
 import { formatCurrency } from '@/lib/format'
+import { smartMatchText } from '@/lib/smart-search'
 import { demoEnabled, supabase } from '@/lib/supabase'
 import type { StoreRecord } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -89,6 +94,9 @@ function paymentState(payment: QrisPayment) {
   if (payment.status === 'pending' && new Date(payment.expires_at).getTime() <= Date.now()) {
     return { label: 'Batas reservasi lewat · cek GoBiz', tone: 'border-amber-400/30 bg-amber-400/14 text-amber-700 dark:text-amber-200' }
   }
+  if (payment.status === 'failed' && payment.provider_status === 'manual_failed') {
+    return { label: 'Transaksi gagal / batal', tone: 'border-rose-400/35 bg-rose-500/14 text-rose-700 dark:text-rose-200' }
+  }
   const states = {
     creating: { label: 'Menyiapkan QR', tone: 'border-blue-400/30 bg-blue-400/14 text-blue-700 dark:text-blue-200' },
     pending: { label: 'Menunggu pembayaran', tone: 'border-amber-400/30 bg-amber-400/14 text-amber-700 dark:text-amber-200' },
@@ -99,6 +107,13 @@ function paymentState(payment: QrisPayment) {
   }
   return states[payment.status]
 }
+
+const FAIL_REASON_PRESETS = [
+  'Salah buat QRIS / nominal',
+  'Pembeli bayar tunai',
+  'Dana tidak masuk di GoPay Merchant',
+  'Salah klik / transaksi dibatalkan',
+] as const
 
 function dateLabel(value: string | null) {
   if (!value) return '—'
@@ -124,6 +139,10 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
   const [loading, setLoading] = useState(true)
   const refreshId = useRef(0)
   const [confirmingId, setConfirmingId] = useState('')
+  const [failingId, setFailingId] = useState('')
+  const [failingPayment, setFailingPayment] = useState<QrisPayment | null>(null)
+  const [failReason, setFailReason] = useState<string>(FAIL_REASON_PRESETS[0])
+  const [statusFilter, setStatusFilter] = useState<'all' | 'actionable' | 'paid' | 'failed'>('all')
   const [completedAmount, setCompletedAmount] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
@@ -234,6 +253,18 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
     }
   }
 
+  const statusCounts = useMemo(() => {
+    let actionable = 0
+    let paid = 0
+    let failed = 0
+    for (const payment of payments) {
+      if (payment.status === 'paid' || payment.status === 'inventory_error') paid += 1
+      else if (payment.status === 'failed') failed += 1
+      else actionable += 1
+    }
+    return { all: payments.length, actionable, paid, failed }
+  }, [payments])
+
   const filteredPayments = useMemo(() => {
     const normalizedSearch = search.toLocaleLowerCase('id-ID').replace(/[\s./,_-]+/g, '')
     const fromTime = dateFrom ? new Date(`${dateFrom}T00:00:00`).getTime() : Number.NEGATIVE_INFINITY
@@ -241,6 +272,10 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
 
     return payments
       .filter(payment => {
+        if (statusFilter === 'actionable' && !['creating', 'pending', 'expired'].includes(payment.status)) return false
+        if (statusFilter === 'paid' && !['paid', 'inventory_error'].includes(payment.status)) return false
+        if (statusFilter === 'failed' && payment.status !== 'failed') return false
+
         const createdAt = new Date(payment.created_at)
         const createdTime = createdAt.getTime()
         if (createdTime < fromTime || createdTime > toTime) return false
@@ -257,7 +292,10 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
           payment.paid_at ? dateLabel(payment.paid_at) : '',
         ].join(' ').toLocaleLowerCase('id-ID').replace(/[\s./,_-]+/g, '')
 
-        return searchableText.includes(normalizedSearch)
+        return (
+          searchableText.includes(normalizedSearch)
+          || smartMatchText([payment.order_id, String(amount), dateLabel(payment.created_at), payment.status], search)
+        )
       })
       .sort((a, b) => {
         const createdDifference = new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
@@ -267,13 +305,48 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
         if (sortOrder === 'amount-low') return amountDifference || createdDifference * -1
         return createdDifference * -1
       })
-  }, [dateFrom, dateTo, payments, search, sortOrder])
+  }, [dateFrom, dateTo, payments, search, sortOrder, statusFilter])
 
   const clearFilters = () => {
     setSearch('')
     setDateFrom('')
     setDateTo('')
     setSortOrder('newest')
+    setStatusFilter('all')
+  }
+
+  const openFailDialog = (payment: QrisPayment) => {
+    setFailingPayment(payment)
+    setFailReason(FAIL_REASON_PRESETS[0])
+  }
+
+  const markPaymentFailed = async () => {
+    const client = supabase
+    if (!client || !failingPayment || failingId) return
+    const target = failingPayment
+    setFailingId(target.id)
+    try {
+      const { data, error: failError } = await client.rpc('fail_qris_payment', {
+        p_payment_id: target.id,
+        p_reason: failReason.trim() || FAIL_REASON_PRESETS[0],
+      })
+      if (failError) {
+        const msg = failError.message ?? ''
+        if (failError.code === '42883' || /Could not find the function|fail_qris_payment/i.test(msg)) {
+          throw new Error('Jalankan SQL migrasi fail_qris_payment di Supabase SQL Editor untuk mengaktifkan tombol Tandai Gagal.')
+        }
+        throw failError
+      }
+      const result = data as { status?: string } | null
+      if (result?.status !== 'failed') throw new Error('Status transaksi QRIS tidak dapat diperbarui.')
+      setFailingPayment(null)
+      showToast(`QRIS ${formatCurrency(Number(target.gross_amount))} ditandai gagal dan tidak masuk ke pendapatan.`, 'success')
+      await refresh(false)
+    } catch (failure) {
+      showToast(failure instanceof Error ? failure.message : 'Gagal menandai transaksi QRIS.', 'error')
+    } finally {
+      setFailingId('')
+    }
   }
 
   // PROTECTED INVARIANT: QRIS confirmation RPC call unchanged
@@ -434,7 +507,7 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
           </span>
         </div>
 
-        <div className="mt-4 grid grid-cols-4 gap-2" role="group" aria-label="Grafik mingguan QRIS">
+        <div className="mt-4 grid grid-cols-4 gap-2" role="group" aria-label="Grafik mingguan QRIS" data-no-page-swipe="true">
           {monthVisuals.weeks.map((week, index) => {
             const heightPct = week.amount > 0 ? Math.max(14, Math.round((week.amount / monthVisuals.maxWeekAmount) * 100)) : 6
             const active = selectedWeek === index
@@ -498,6 +571,30 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
           {hasAdvancedFilters ? 'Filter aktif' : 'Filter'}
         </Button>
       </div>
+      <div className="mt-2.5 scroll-snap-row flex items-center gap-1.5" role="group" aria-label="Filter status QRIS" data-no-page-swipe="true">
+        {([
+          ['all', `Semua (${statusCounts.all})`],
+          ['actionable', `Perlu Konfirmasi (${statusCounts.actionable})`],
+          ['paid', `Lunas (${statusCounts.paid})`],
+          ['failed', `Gagal / Batal (${statusCounts.failed})`],
+        ] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={statusFilter === key}
+            onClick={() => setStatusFilter(key)}
+            className={cn(
+              'scroll-snap-item shrink-0 rounded-full border px-3 py-1 text-xs font-bold transition',
+              statusFilter === key
+                ? 'border-blue-500 bg-blue-600 text-white'
+                : 'border-[var(--mobile-border)] bg-[var(--mobile-elevated)] text-[var(--mobile-text)]',
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       <div id="qris-filters" hidden={!filtersOpen} className="mt-3 border-t border-white/12 pt-3">
         {filtersOpen ? <div className="grid grid-cols-2 gap-3 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end">
           <label htmlFor="qris-date-from" className="grid min-w-0 gap-1.5 text-xs font-medium text-white/70">
@@ -535,7 +632,7 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
     </GlassPanel> : null}
 
     {canLoadHistory && payments.some(payment => payment.status === 'pending' || payment.status === 'expired') ? <p className="text-xs leading-relaxed text-white/65">
-      Cek GoPay Merchant sebelum konfirmasi manual. QR masih mungkin dibayar setelah batas reservasi stok lewat.
+      Cek GoPay Merchant / GoBiz terlebih dahulu: pilih <strong>Konfirmasi manual (Berhasil)</strong> bila dana masuk, atau <strong>Tandai Gagal</strong> bila salah buat/dibatalkan agar tidak masuk ke total pendapatan QRIS.
     </p> : null}
 
     {!activeStore ? <GlassPanel className="p-6 text-sm text-white/65">Pilih toko untuk melihat riwayat QRIS.</GlassPanel>
@@ -543,7 +640,7 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
         Riwayat pembayaran asli &amp; rekap transfer QRIS bulanan tersedia setelah aplikasi terhubung ke Supabase.
       </GlassPanel>
       : error ? <GlassPanel className="border-rose-300/20 p-6 text-sm text-rose-100" role="alert">{error}</GlassPanel>
-      : loading && !payments.length ? <GlassPanel className="p-6 text-sm text-white/65" role="status">Memuat riwayat QRIS…</GlassPanel>
+      : loading && !payments.length ? <GlassPanel className="p-4" role="status"><p className="mb-3 text-xs text-white/60">Memuat riwayat QRIS…</p><TableSkeleton rows={4} /></GlassPanel>
       : !payments.length ? <GlassPanel className="p-8 text-center text-white/65">
         <QrCode className="mx-auto mb-3 size-8 text-blue-400" />
         Belum ada transaksi QRIS untuk {activeStore.name}.
@@ -557,6 +654,7 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
         {filteredPayments.map(payment => {
           const state = paymentState(payment)
           const canConfirm = ['pending', 'expired', 'inventory_error'].includes(payment.status)
+          const canMarkFailed = ['creating', 'pending', 'expired'].includes(payment.status)
           return <GlassPanel key={payment.id} className="grid gap-3 p-4 sm:grid-cols-[1fr_auto_auto] sm:items-center">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -564,14 +662,45 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
                 <Badge className={state.tone}>{state.label}</Badge>
               </div>
               <p className="mt-1 text-xs text-white/55">Dibuat {dateLabel(payment.created_at)}{payment.paid_at ? ` · Lunas ${dateLabel(payment.paid_at)}` : ''}</p>
-              {payment.confirmation_source ? <p className="mt-1 text-xs text-blue-400">Konfirmasi: {payment.confirmation_source === 'notification' ? 'Otomatis dari notifikasi' : payment.confirmation_source === 'manual' ? 'Manual setelah cek GoPay Merchant' : 'Provider'}</p> : null}
-              {payment.failure_reason ? <p className="mt-2 flex items-start gap-1.5 text-xs text-rose-400"><Activity className="mt-0.5 size-3 shrink-0" />{payment.failure_reason}</p> : null}
+              {payment.confirmation_source && payment.status !== 'failed' ? <p className="mt-1 text-xs text-blue-400">Konfirmasi: {payment.confirmation_source === 'notification' ? 'Otomatis dari notifikasi' : payment.confirmation_source === 'manual' ? 'Manual setelah cek GoPay Merchant' : 'Provider'}</p> : null}
+              {payment.status === 'failed' ? <p className="mt-1 text-xs font-medium text-rose-400">Tidak dihitung ke Total Pendapatan QRIS</p> : null}
+              {payment.failure_reason ? <p className="mt-1.5 flex items-start gap-1.5 text-xs text-rose-400"><Activity className="mt-0.5 size-3 shrink-0" />{payment.failure_reason}</p> : null}
             </div>
-            <p className="font-mono text-lg font-semibold text-white">{formatCurrency(Number(payment.gross_amount))}</p>
-            {canConfirm ? <Button type="button" variant={payment.status === 'inventory_error' ? 'outline' : 'default'}
-              disabled={Boolean(confirmingId)} onClick={() => void confirmPayment(payment)}>
-              {confirmingId === payment.id ? 'Menyimpan…' : payment.status === 'inventory_error' ? 'Coba simpan stok' : 'Konfirmasi manual'}
-            </Button> : null}
+            <p className={cn('font-mono text-lg font-semibold', payment.status === 'failed' ? 'text-white/45 line-through' : 'text-white')}>
+              {formatCurrency(Number(payment.gross_amount))}
+            </p>
+            {(canConfirm || canMarkFailed) ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {canConfirm ? (
+                  <Button
+                    type="button"
+                    variant={payment.status === 'inventory_error' ? 'outline' : 'default'}
+                    disabled={Boolean(confirmingId) || Boolean(failingId)}
+                    onClick={() => void confirmPayment(payment)}
+                    className={payment.status === 'inventory_error' ? '' : 'v3-btn-primary bg-emerald-600 text-white hover:bg-emerald-500'}
+                  >
+                    <CheckCircle2 className="size-4" />
+                    {confirmingId === payment.id
+                      ? 'Menyimpan…'
+                      : payment.status === 'inventory_error'
+                        ? 'Coba simpan stok'
+                        : 'Konfirmasi manual (Berhasil)'}
+                  </Button>
+                ) : null}
+                {canMarkFailed ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={Boolean(confirmingId) || Boolean(failingId)}
+                    onClick={() => openFailDialog(payment)}
+                    className="border-rose-500/35 bg-rose-500/10 text-rose-600 hover:bg-rose-500/18 dark:text-rose-300"
+                  >
+                    <XCircle className="size-4" />
+                    Tandai Gagal
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
           </GlassPanel>
         })}
       </div>}
@@ -585,6 +714,72 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
           </DialogDescription>
         </DialogHeader>
         <DialogFooter><Button type="button" onClick={() => setCompletedAmount(null)}>Oke</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    {/* Bottom Sheet Konfirmasi Transaksi QRIS Gagal / Batal */}
+    <Dialog open={Boolean(failingPayment)} onOpenChange={open => { if (!open && !failingId) setFailingPayment(null) }}>
+      <DialogContent className="border-white/12 bg-[#131c31]/98 text-white shadow-2xl sm:max-w-md max-lg:top-auto max-lg:bottom-0 max-lg:left-0 max-lg:max-w-none max-lg:translate-x-0 max-lg:translate-y-0 max-lg:rounded-b-none max-lg:rounded-t-3xl">
+        <BottomSheetDragHandle onDismiss={() => { if (!failingId) setFailingPayment(null) }} />
+        {failingPayment && (
+          <>
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-white">
+                <XCircle className="size-5 text-rose-400" />
+                Tandai Transaksi QRIS Gagal?
+              </DialogTitle>
+              <DialogDescription className="text-white/62">
+                {failingPayment.order_id} · <strong>{formatCurrency(Number(failingPayment.gross_amount))}</strong>.
+                Stok yang tertahan akan dibebaskan dan nominal ini <strong>tidak masuk ke Total Pendapatan QRIS</strong>.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-3 py-1">
+              <div className="space-y-1.5">
+                <p className="text-xs font-semibold text-white/70">Pilih alasan cepat:</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {FAIL_REASON_PRESETS.map(preset => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setFailReason(preset)}
+                      className={cn(
+                        'rounded-full border px-3 py-1.5 text-xs font-semibold transition',
+                        failReason === preset
+                          ? 'border-rose-500 bg-rose-500/18 text-rose-600 dark:text-rose-200'
+                          : 'border-[var(--mobile-border)] bg-[var(--mobile-elevated)] text-[var(--mobile-text)]',
+                      )}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <Input
+                aria-label="Alasan transaksi QRIS gagal"
+                value={failReason}
+                onChange={event => setFailReason(event.target.value)}
+                placeholder="Tulis alasan pembatalan..."
+                className="h-11"
+              />
+            </div>
+
+            <DialogFooter className="gap-2 sm:grid sm:grid-cols-2">
+              <Button type="button" variant="outline" disabled={Boolean(failingId)} onClick={() => setFailingPayment(null)}>
+                Batal
+              </Button>
+              <Button
+                type="button"
+                disabled={Boolean(failingId)}
+                onClick={() => void markPaymentFailed()}
+                className="v3-btn-primary bg-rose-600 text-white hover:bg-rose-500"
+              >
+                <XCircle className="size-4" />
+                {failingId ? 'Menyimpan…' : 'Ya, Tandai Gagal'}
+              </Button>
+            </DialogFooter>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   </div>

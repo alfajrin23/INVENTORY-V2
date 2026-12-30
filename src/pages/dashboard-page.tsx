@@ -7,6 +7,7 @@ import {
   History,
   Package,
   ReceiptText,
+  Search,
   ShoppingCart,
   TrendingDown,
   TrendingUp,
@@ -61,7 +62,7 @@ export function DashboardPage() {
   const { products, history, storeRole, loading, productsReady, error, refresh } = useInventory()
   const desktop = useMediaQuery('(min-width: 1024px)')
   const navigate = useNavigate()
-  const { openScanner } = useOutletContext<{ openScanner: () => void }>()
+  const { openScanner, openSpotlight } = useOutletContext<{ openScanner: () => void; openSpotlight?: () => void }>()
   const [selectedDay, setSelectedDay] = useState(6)
   const [hideAmounts, setHideAmounts] = useState(() => {
     try {
@@ -113,6 +114,16 @@ export function DashboardPage() {
           </div>
           <span className="mobile-date-badge">Hari ini</span>
         </div>
+
+        <button
+          type="button"
+          onClick={() => openSpotlight?.()}
+          className="mb-3.5 flex min-h-11 w-full items-center gap-2.5 rounded-2xl border border-[var(--mobile-border)] bg-[var(--mobile-surface)] px-3.5 py-2.5 text-left text-xs text-[var(--mobile-muted)] shadow-sm transition hover:border-[var(--mobile-primary)]"
+        >
+          <Search className="size-4 shrink-0 text-[var(--mobile-primary)]" />
+          <span className="min-w-0 flex-1 truncate">Cari sparepart, kategori, atau menu cepat...</span>
+          <span className="shrink-0 rounded-lg bg-[var(--mobile-elevated)] px-2 py-0.5 text-[11px] font-semibold text-[var(--mobile-primary)]">Spotlight</span>
+        </button>
 
         {loading && !productsReady ? <LoadingGrid rows={3} /> : <>
           <section className="revenue-hero" aria-label="Pendapatan hari ini">
@@ -234,7 +245,7 @@ export function DashboardPage() {
               {hideAmounts ? 'Rp •••••••' : formatCurrency(dailyRevenue.reduce((total, day) => total + day.pendapatan, 0))}
             </strong>
             <p className="chart-period">7 hari terakhir · transaksi keluar</p>
-            <div className="mobile-chart" role="group" aria-label="Pilih hari pendapatan">
+            <div className="mobile-chart" role="group" aria-label="Pilih hari pendapatan" data-no-page-swipe="true">
               {dailyRevenue.map((day, index) => (
                 <button
                   key={day.tanggal}

@@ -5,6 +5,7 @@ import {
   Bell,
   Check,
   ChevronDown,
+  Download,
   MapPin,
   Moon,
   Mic,
@@ -20,6 +21,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 
 import { TransactionWorkflow } from '@/components/inventory/transaction-workflow'
+import { BottomSheetDragHandle, PullToRefreshContainer, useSwipeTabs } from '@/components/shared/mobile-gestures'
+import { SpotlightSearch } from '@/components/shared/spotlight-search'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -45,6 +48,7 @@ import { useBrandingPhoto } from '@/hooks/use-branding-photo'
 import { useInventory } from '@/hooks/use-inventory'
 import { useThemeMode } from '@/hooks/use-theme-mode'
 import { useToast } from '@/hooks/use-toast'
+import { UPDATE_AVAILABLE_EVENT, type AvailableUpdate } from '@/lib/app-update-service'
 import { buildWhatsAppSummary, matchProduct } from '@/lib/format'
 import { mobileNavigation, navigationItems, routes } from '@/lib/navigation'
 import { inventoryNotificationContent, INVENTORY_NOTIFICATION_ID, prepareInventoryNotification, showInventoryNotification } from '@/lib/android-notifications'
@@ -63,14 +67,16 @@ export function AppShell() {
   const location = useLocation()
   const navigate = useNavigate()
   const reduceMotion = useReducedMotion()
-  const { activeStore, stores, products, history, loading, productsReady, mode, storeRole, setActiveStore } = useInventory()
+  const { activeStore, stores, products, history, loading, productsReady, mode, storeRole, setActiveStore, refresh } = useInventory()
   const isCashier = storeRole === 'cashier' || (mode === 'supabase' && storeRole === null)
   const { showToast } = useToast()
   const { photo: profilePhoto } = useBrandingPhoto()
   const [scanOpen, setScanOpen] = useState(false)
   const [voiceOpen, setVoiceOpen] = useState(false)
+  const [spotlightOpen, setSpotlightOpen] = useState(false)
   const [storeSheetOpen, setStoreSheetOpen] = useState(false)
   const [switchingStoreId, setSwitchingStoreId] = useState('')
+  const [pendingUpdate, setPendingUpdate] = useState<AvailableUpdate | null>(null)
   const [notificationReady, setNotificationReady] = useState(false)
   const [notificationIssue, setNotificationIssue] = useState('')
   const { theme, toggleTheme } = useThemeMode()
@@ -103,6 +109,36 @@ export function AppShell() {
   const mobileItems = isCashier
     ? [...mobileNavigation.slice(0, 1), { label: 'QRIS', path: routes.qrisHistory, icon: QrCode }]
     : mobileNavigation
+  const swipePaths = useMemo(() => mobileItems.map(item => item.path), [mobileItems])
+  const swipeLabels = useMemo(() => mobileItems.map(item => item.label), [mobileItems])
+  const normalizedPath = location.pathname === '/index.html' ? routes.dashboard : location.pathname
+  const { handlers: swipeHandlers, indicator: swipeIndicator } = useSwipeTabs({
+    paths: swipePaths,
+    labels: swipeLabels,
+    currentPath: normalizedPath,
+    onNavigate: (target) => navigate(target),
+    disabled: scanOpen || voiceOpen || spotlightOpen || storeSheetOpen,
+  })
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setSpotlightOpen(curr => !curr)
+      }
+    }
+    const onUpdateAvailable = (event: Event) => {
+      const detail = (event as CustomEvent<AvailableUpdate | null>).detail
+      setPendingUpdate(detail ?? null)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener(UPDATE_AVAILABLE_EVENT, onUpdateAvailable)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener(UPDATE_AVAILABLE_EVENT, onUpdateAvailable)
+    }
+  }, [])
+
   const searchResults = useMemo(() => {
     if (!search.trim()) {
       return []
@@ -261,7 +297,7 @@ export function AppShell() {
           </div>
           <div className="min-w-0">
             <p className="truncate font-semibold text-white">ABElektronik</p>
-            <p className="text-xs text-white/55">Inventory V3</p>
+            <p className="text-xs text-white/55">Inventory V3.1</p>
           </div>
         </button>
 
@@ -335,9 +371,17 @@ export function AppShell() {
             <Input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Cari produk, brand, barcode"
-              className="h-11 border-white/12 bg-white/[0.07] pl-10 text-white placeholder:text-white/40"
+              placeholder="Cari produk, brand, barcode (Ctrl+K Spotlight)"
+              className="h-11 border-white/12 bg-white/[0.07] pl-10 pr-24 text-white placeholder:text-white/40"
             />
+            <button
+              type="button"
+              onClick={() => setSpotlightOpen(true)}
+              aria-label="Buka pencarian Spotlight"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg border border-white/15 bg-white/8 px-2 py-1 font-mono text-[11px] font-semibold text-white/70 transition hover:bg-white/15 hover:text-white"
+            >
+              ⌘K
+            </button>
             {searchResults.length ? (
               <div className="absolute left-0 right-0 top-12 z-50 rounded-2xl border border-white/12 bg-[#131c31]/98 p-2 shadow-2xl backdrop-blur-xl">
                 {searchResults.map((product) => (
@@ -346,7 +390,7 @@ export function AppShell() {
                     type="button"
                     onClick={() => {
                       setSearch('')
-                      navigate(routes.products)
+                      navigate(`${routes.products}?q=${encodeURIComponent(product.namaBarang)}`)
                     }}
                     className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left transition hover:bg-white/8"
                   >
@@ -394,6 +438,18 @@ export function AppShell() {
             </TooltipTrigger>
             <TooltipContent>Theme</TooltipContent>
           </Tooltip>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-lg"
+            aria-label="Cari cepat Spotlight"
+            title="Cari cepat (Spotlight)"
+            onClick={() => setSpotlightOpen(true)}
+            className="border-white/12 bg-white/[0.07] text-white hover:bg-white/12 lg:hidden"
+          >
+            <Search className="size-4" />
+          </Button>
 
           <Button
             type="button"
@@ -452,37 +508,62 @@ export function AppShell() {
         </Button>
       ) : null}
 
-      <main className="app-main px-4 pb-28 pt-5 lg:ml-72 lg:px-8 lg:pb-10 lg:pt-24">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={location.pathname}
-            initial={reduceMotion ? false : { opacity: 0, y: 8, scale: 0.995 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduceMotion ? undefined : { opacity: 0, y: -4, scale: 0.998 }}
-            transition={{ duration: reduceMotion ? 0 : 0.16, ease: 'easeOut' }}
+      <main
+        className="app-main px-4 pb-28 pt-5 lg:ml-72 lg:px-8 lg:pb-10 lg:pt-24"
+        {...swipeHandlers}
+      >
+        {swipeIndicator}
+        {pendingUpdate && (
+          <button
+            type="button"
+            onClick={() => (window as Window & { __abOpenUpdatePrompt?: () => void }).__abOpenUpdatePrompt?.()}
+            className="mb-3 flex w-full items-center justify-between gap-2 rounded-2xl border border-blue-500/35 bg-blue-500/12 px-3.5 py-2.5 text-left text-xs font-semibold text-blue-700 transition hover:bg-blue-500/18 dark:text-blue-200"
           >
-            {isCashier && (location.pathname === routes.dashboard || location.pathname === '/index.html') ? (
-              <section className="mx-auto grid max-w-xl justify-items-center gap-4 rounded-3xl border border-blue-400/20 bg-blue-500/[0.07] p-7 text-center sm:p-10">
-                <ScanLine className="size-10 text-blue-400" />
-                <div>
-                  <h1 className="text-2xl font-bold text-white">Transaksi barang keluar</h1>
-                  <p className="mt-2 text-sm text-white/55">Pindai barcode barang untuk mencatat penjualan di {activeStore?.name ?? 'cabang aktif'}.</p>
-                </div>
-                <div className="flex flex-wrap justify-center gap-2">
-                  <Button type="button" onClick={() => setScanOpen(true)} className="bg-blue-600 text-white hover:bg-blue-500"><ScanLine className="size-4" />Scan barang</Button>
-                  <Button type="button" variant="outline" onClick={() => navigate(routes.qrisHistory)}>Riwayat QRIS</Button>
-                </div>
-              </section>
-            ) : isCashier && ![routes.qrisHistory, routes.profile].includes(location.pathname) ? (
-              <section role="alert" className="mx-auto max-w-xl rounded-2xl border border-amber-200/15 bg-amber-200/[0.06] p-6 text-center text-sm text-amber-50/80">
-                Akun kasir hanya dapat mencatat barang keluar melalui pemindaian barcode.{' '}
-                <Button type="button" variant="outline" className="mt-4" onClick={() => navigate(routes.dashboard)}>Kembali ke transaksi</Button>
-              </section>
-            ) : (
-              <Outlet context={{ openScanner: () => setScanOpen(true), openVoice: () => setVoiceOpen(true), openWhatsApp: handleShutdown }} />
-            )}
-          </motion.div>
-        </AnimatePresence>
+            <span className="inline-flex items-center gap-2">
+              <Download className="size-4 shrink-0 text-blue-600 dark:text-blue-300" />
+              <span>Update <strong>v{pendingUpdate.version}</strong> tersedia — ketuk untuk pasang tanpa uninstall</span>
+            </span>
+          </button>
+        )}
+        <PullToRefreshContainer onRefresh={refresh} disabled={scanOpen || voiceOpen || spotlightOpen || storeSheetOpen}>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={location.pathname}
+              initial={reduceMotion ? false : { opacity: 0, y: 6, scale: 0.996 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={reduceMotion ? undefined : { opacity: 0, y: -4, scale: 0.998 }}
+              transition={{ duration: reduceMotion ? 0 : 0.15, ease: 'easeOut' }}
+            >
+              {isCashier && (location.pathname === routes.dashboard || location.pathname === '/index.html') ? (
+                <section className="mx-auto grid max-w-xl justify-items-center gap-4 rounded-3xl border border-blue-400/20 bg-blue-500/[0.07] p-7 text-center sm:p-10">
+                  <ScanLine className="size-10 text-blue-400" />
+                  <div>
+                    <h1 className="text-2xl font-bold text-white">Transaksi barang keluar</h1>
+                    <p className="mt-2 text-sm text-white/55">Pindai barcode barang untuk mencatat penjualan di {activeStore?.name ?? 'cabang aktif'}.</p>
+                  </div>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <Button type="button" onClick={() => setScanOpen(true)} className="bg-blue-600 text-white hover:bg-blue-500"><ScanLine className="size-4" />Scan barang</Button>
+                    <Button type="button" variant="outline" onClick={() => navigate(routes.qrisHistory)}>Riwayat QRIS</Button>
+                  </div>
+                </section>
+              ) : isCashier && ![routes.qrisHistory, routes.profile].includes(location.pathname) ? (
+                <section role="alert" className="mx-auto max-w-xl rounded-2xl border border-amber-200/15 bg-amber-200/[0.06] p-6 text-center text-sm text-amber-50/80">
+                  Akun kasir hanya dapat mencatat barang keluar melalui pemindaian barcode.{' '}
+                  <Button type="button" variant="outline" className="mt-4" onClick={() => navigate(routes.dashboard)}>Kembali ke transaksi</Button>
+                </section>
+              ) : (
+                <Outlet
+                  context={{
+                    openScanner: () => setScanOpen(true),
+                    openVoice: () => setVoiceOpen(true),
+                    openWhatsApp: handleShutdown,
+                    openSpotlight: () => setSpotlightOpen(true),
+                  }}
+                />
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </PullToRefreshContainer>
       </main>
 
       <nav
@@ -533,6 +614,7 @@ export function AppShell() {
       {/* Instant Store Switcher Bottom Sheet (Mobile) */}
       <Dialog open={storeSheetOpen} onOpenChange={setStoreSheetOpen}>
         <DialogContent className="border-white/12 bg-[#131c31] text-white sm:max-w-md max-lg:top-auto max-lg:bottom-0 max-lg:left-0 max-lg:max-w-none max-lg:translate-x-0 max-lg:translate-y-0 max-lg:rounded-b-none max-lg:rounded-t-3xl">
+          <BottomSheetDragHandle onDismiss={() => setStoreSheetOpen(false)} />
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-white">
               <Store className="size-5 text-blue-500" />
@@ -599,6 +681,19 @@ export function AppShell() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <SpotlightSearch
+        open={spotlightOpen}
+        onOpenChange={setSpotlightOpen}
+        products={products}
+        isCashier={isCashier}
+        theme={theme}
+        onOpenScanner={() => setScanOpen(true)}
+        onOpenVoice={() => setVoiceOpen(true)}
+        onOpenStoreSwitch={() => setStoreSheetOpen(true)}
+        onToggleTheme={toggleTheme}
+        onOpenWhatsApp={handleShutdown}
+      />
 
       <TransactionWorkflow key={activeStore?.id} scannerOpen={scanOpen} onScannerOpenChange={setScanOpen} voiceOpen={voiceOpen} onVoiceOpenChange={setVoiceOpen} />
     </div>

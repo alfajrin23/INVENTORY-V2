@@ -130,6 +130,74 @@ test('QRIS revenue uses the WIB payment month and includes payments beyond the h
   await expect(summary).toContainText('Rp 0')
 })
 
+test('QRIS history lets user mark a mistaken pending transaction as failed without affecting QRIS revenue', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.clock.setFixedTime(new Date('2026-11-30T17:05:00Z'))
+  const mock = await mockSignedInSupabase(page, 'owner')
+  const mistaken = {
+    id: 'mistaken-qris',
+    order_id: 'ABE-SALAH-BUAT',
+    gross_amount: '75000',
+    status: 'pending',
+    provider_status: null as string | null,
+    confirmation_source: null as string | null,
+    failure_reason: null as string | null,
+    created_at: '2026-11-30T17:02:00Z',
+    expires_at: '2026-11-30T17:17:00Z',
+    paid_at: null as string | null,
+  }
+  const confirmed = [{ id: 'paid-1', gross_amount: '100000' }]
+  let failRpcBody: Record<string, unknown> | null = null
+
+  await page.route('**/rest/v1/qris_payments?*', async route => {
+    const headers = {
+      'access-control-allow-origin': '*',
+      'access-control-allow-headers': '*',
+      'access-control-allow-methods': 'GET,OPTIONS',
+    }
+    if (route.request().method() === 'OPTIONS') { await route.fulfill({ status: 204, headers }); return }
+    const params = new URL(route.request().url()).searchParams
+    if (params.get('select') === 'id,gross_amount') {
+      const cursor = params.get('id')?.slice(3) ?? ''
+      await route.fulfill({ headers, json: confirmed.filter(p => p.id > cursor) })
+      return
+    }
+    await route.fulfill({ headers, json: [mistaken] })
+  })
+  await page.route('**/rest/v1/rpc/fail_qris_payment', async route => {
+    const headers = {
+      'access-control-allow-origin': '*',
+      'access-control-allow-headers': '*',
+      'access-control-allow-methods': 'POST,OPTIONS',
+    }
+    if (route.request().method() === 'OPTIONS') { await route.fulfill({ status: 204, headers }); return }
+    failRpcBody = route.request().postDataJSON() as Record<string, unknown>
+    mistaken.status = 'failed'
+    mistaken.provider_status = 'manual_failed'
+    mistaken.confirmation_source = 'manual'
+    mistaken.failure_reason = String(failRpcBody.p_reason ?? '')
+    await route.fulfill({ headers, json: { status: 'failed', duplicate: false, failure_reason: mistaken.failure_reason } })
+  })
+
+  await mock.signIn()
+  await page.goto('/qris.html')
+  const summary = page.getByRole('region', { name: 'Total pendapatan QRIS' })
+  await expect(summary).toContainText('Rp 100.000')
+  await expect(page.getByText('ABE-SALAH-BUAT')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Tandai Gagal' }).click()
+  const failDialog = page.getByRole('dialog', { name: /Tandai Transaksi QRIS Gagal/i })
+  await expect(failDialog).toBeVisible()
+  await failDialog.getByRole('button', { name: 'Pembeli bayar tunai' }).click()
+  await failDialog.getByRole('button', { name: 'Ya, Tandai Gagal' }).click()
+
+  await expect(failDialog).toBeHidden()
+  expect(failRpcBody).toEqual({ p_payment_id: 'mistaken-qris', p_reason: 'Pembeli bayar tunai' })
+  await expect(page.getByText('Transaksi gagal / batal')).toBeVisible()
+  await expect(page.getByText('Tidak dihitung ke Total Pendapatan QRIS')).toBeVisible()
+  await expect(summary).toContainText('Rp 100.000')
+})
+
 async function mockSignedInSupabase(page: Page, role: 'owner' | 'manager' | 'cashier', options: { qris?: boolean | 'legacy' | 'mismatched'; employeeInvite?: boolean; autoConfirmNotification?: boolean } = {}) {
   const userId = role === 'owner' ? ids.owner : role === 'manager' ? ids.manager : ids.cashier
   const email = role === 'owner' ? 'owner@example.test' : role === 'manager' ? 'manager@example.test' : 'cashier@example.test'

@@ -62,63 +62,84 @@ type GuideFeature = {
 const guideFeatures: GuideFeature[] = [
   {
     id: 'navigation',
-    title: 'Kenali Tombol Utama',
+    title: 'Kenali Tombol Utama & Gestur Swipe',
     shortTitle: 'Navigasi',
     icon: Home,
-    location: 'Bottom Navigation',
-    find: 'Home, Barang, Voice AI, Laporan, dan Setelan',
-    purpose: 'Berpindah ke bagian utama aplikasi tanpa mencari menu lain.',
-    route: 'Lihat menu bawah pada layar mobile.',
-    steps: ['Kenali bentuk setiap icon.', 'Perhatikan label di bawah icon.', 'Tekan menu tujuan yang ingin dibuka.'],
-    result: 'Anda dapat berpindah halaman utama dengan cepat.',
+    location: 'Bottom Navigation & Gestur Layar Mobile',
+    find: 'Home, Barang, Voice AI, Laporan, Setelan, dan geser layar kanan/kiri',
+    purpose: 'Berpindah halaman utama cukup ketuk tab bawah, geser layar ke kanan/kiri antar menu, atau tarik layar dari atas (Pull-to-Refresh) untuk menyegarkan data.',
+    route: 'Menu bawah mobile, atau geser (swipe) horizontal di layar utama.',
+    steps: [
+      'Kenali bentuk setiap icon di navigasi bawah (Home, Barang, Voice AI, Laporan, Setelan).',
+      'Geser layar horizontal untuk berpindah cepat dari Home ↔ Barang ↔ Laporan ↔ Setelan.',
+      'Tarik layar dari atas ke bawah (Pull-to-Refresh) untuk sinkronisasi ulang data terbaru.',
+      'Ketuk nama toko di header atas kapan saja untuk pindah toko cabang secara instan.',
+    ],
+    result: 'Navigasi terasa mulus seperti aplikasi native dengan satu tangan.',
   },
   {
     id: 'dashboard',
-    title: 'Dashboard',
+    title: 'Dashboard V3 & Ringkasan Profit',
     shortTitle: 'Dashboard',
     icon: Home,
     location: 'Bottom Navigation · Home',
-    find: 'Icon Home',
-    purpose: 'Melihat pendapatan, produk, transaksi, stok rendah, grafik, dan aktivitas terbaru.',
+    find: 'Icon Home & Kartu Pendapatan Electric Blue',
+    purpose: 'Melihat pendapatan hari ini (lengkap split QRIS vs Tunai, tombol mata privasi, dan estimasi profit internal), banner barang perlu restock, grafik 7 hari, serta aktivitas terbaru.',
     route: 'Bottom Navigation → Home.',
-    steps: ['Tekan Home.', 'Baca kartu ringkasan toko.', 'Gunakan Aksi Cepat atau grafik bila diperlukan.'],
-    result: 'Ringkasan kondisi toko tampil dalam satu layar.',
+    steps: [
+      'Tekan Home atau geser ke tab paling kiri.',
+      'Gunakan tombol mata di kartu pendapatan bila ingin menyembunyikan nominal di depan pelanggan.',
+      'Ketuk bilah Spotlight di bawah judul untuk mencari barang, kategori, atau menu apa saja.',
+    ],
+    result: 'Ringkasan omzet, profit modal pribadi, dan kondisi stok tampil lengkap dalam satu layar.',
   },
   {
     id: 'search',
-    title: 'Pencarian Produk',
+    title: 'Pencarian Produk & Spotlight Pintar',
     shortTitle: 'Search',
     icon: Search,
-    location: 'Data Barang · bagian atas',
-    find: 'Kolom “Nama, merek, atau barcode”',
-    purpose: 'Mencari produk berdasarkan nama, brand, atau barcode.',
-    route: 'Bottom Navigation → Barang → kolom pencarian.',
-    steps: ['Tekan kolom pencarian.', 'Ketik contoh “Charger Samsung”.', 'Daftar barang otomatis tersaring.'],
-    result: 'Produk yang cocok tampil tanpa perlu menggulir seluruh daftar.',
+    location: 'Header atas (Spotlight) & bilah atas Data Barang',
+    find: 'Icon Search di Header atau kolom pencarian Data Barang',
+    purpose: 'Mencari produk secara cepat dengan mesin pintar toleran typo (mis. “kapasitr”, “adptor 12v”, “kipas miyako”), saran instan, filter 12 kategori sparepart, dan hasil berkelompok.',
+    route: 'Ketuk ikon kaca pembesar di Header (Spotlight), atau buka Barang → kolom pencarian.',
+    steps: [
+      'Ketik 2–3 huruf (tidak harus ejaan sempurna) — saran instan langsung muncul.',
+      'Geser chip 12 kategori sparepart (Dinamo, Kapasitor, Aki, Lampu, dll.) untuk menyaring cepat.',
+      'Jika barang belum ada, gunakan tombol + Tambah langsung dari hasil kosong.',
+    ],
+    result: 'Sparepart ditemukan seketika meski ada typo atau urutan kata berbeda.',
   },
   {
     id: 'scanner',
-    title: 'Scanner Barcode',
+    title: 'Scanner Barcode & Senter',
     shortTitle: 'Scanner',
     icon: ScanLine,
-    location: 'Data Barang · sisi kanan kolom pencarian / Aksi Cepat Dashboard',
-    find: 'Icon ScanLine',
-    purpose: 'Membaca barcode untuk menemukan produk dan memulai transaksi lebih cepat.',
-    route: 'Barang → tekan icon scanner di kolom pencarian, atau Dashboard → Scan.',
-    steps: ['Tekan Scanner.', 'Arahkan kamera ke barcode.', 'Tunggu garis scan mendeteksi kode.', 'Pilih produk yang ditemukan.'],
-    result: 'Produk terdeteksi dan dapat diteruskan ke alur transaksi.',
+    location: 'Data Barang · kanan kolom pencarian / Aksi Cepat Dashboard',
+    find: 'Icon ScanLine & tombol Senter (Flash)',
+    purpose: 'Membaca barcode lewat kamera (dilengkapi tombol Senter/Flash untuk ruang gelap & lipat kamera), input barcode manual, serta pencarian produk toleran typo.',
+    route: 'Barang → icon scanner di kolom pencarian, atau Dashboard → Scan.',
+    steps: [
+      'Tekan Scanner lalu arahkan kamera ke barcode (aktifkan tombol Senter bila kurang cahaya).',
+      'Bila barcode fisik rusak, ketik kode manual atau cari produk di kolom pencarian bawah.',
+      'Pilih produk yang ditemukan untuk langsung transaksi atau tambah ke keranjang.',
+    ],
+    result: 'Produk terdeteksi cepat baik lewat kamera, input manual, maupun pencarian pintar.',
   },
   {
     id: 'products',
-    title: 'Data Barang',
+    title: 'Data Barang, + Stok Cepat & Harga Modal',
     shortTitle: 'Barang',
     icon: Package,
     location: 'Bottom Navigation · Barang',
-    find: 'Icon Package',
-    purpose: 'Melihat stok, harga, barcode, menambah barang, edit, serta transaksi masuk/keluar.',
+    find: 'Icon Package, tombol + Stok, dan tombol Kelola',
+    purpose: 'Mengelola katalog sparepart berikon 12 kategori, menambah stok instan lewat tombol + Stok tanpa masuk Edit, mengatur Harga Modal (opsional & pribadi), serta cetak barcode.',
     route: 'Bottom Navigation → Barang.',
-    steps: ['Tekan Barang.', 'Cari/filter produk bila perlu.', 'Gunakan Masuk, Keluar, Tambah, Edit, atau Barcode.'],
-    result: 'Data produk dapat dikelola dari satu halaman.',
+    steps: [
+      'Tekan + Stok pada kartu barang untuk restock instan (+1, +5, +10, +20, +50) tanpa membuka Edit.',
+      'Tekan Kelola untuk membuka Action Sheet modern: Detail, Edit, Barcode, atau Hapus.',
+      'Saat Edit Barang, isi Harga Modal (opsional) untuk hitung profit otomatis — tombol Simpan selalu menempel di bawah.',
+    ],
+    result: 'Stok dan harga modal terkelola cepat; harga modal tetap 100% pribadi dan tidak pernah tampil di transaksi/resi.',
   },
   {
     id: 'transaction',
@@ -127,46 +148,50 @@ const guideFeatures: GuideFeature[] = [
     icon: PackagePlus,
     location: 'Dashboard · Aksi Cepat / kartu produk',
     find: 'Masuk = PackagePlus, Keluar = PackageMinus',
-    purpose: 'Menambah stok saat restock atau mengurangi stok saat penjualan.',
-    route: 'Dashboard → Masuk/Keluar, atau Barang → pilih Masuk/Keluar pada kartu produk.',
-    steps: ['Pilih Masuk atau Keluar.', 'Pastikan produk dan Qty benar.', 'Periksa jenis transaksi.', 'Tekan Proses (aksi Proceed/finalisasi).'],
-    result: 'Stok dan history diperbarui, lalu dialog Transaksi selesai muncul.',
+    purpose: 'Menambah stok saat restock atau mengurangi stok saat penjualan (Tunai maupun QRIS) dengan konfirmasi aman.',
+    route: 'Dashboard → Masuk/Keluar, atau Barang → tombol + Stok / Keluar.',
+    steps: ['Pilih Masuk atau Keluar.', 'Pastikan produk dan Qty benar.', 'Periksa jenis transaksi (Tunai / QRIS).', 'Tekan Proses untuk menyelesaikan transaksi.'],
+    result: 'Stok dan history diperbarui otomatis, lalu dialog Transaksi selesai muncul.',
   },
   {
     id: 'chart',
-    title: 'Grafik Pendapatan',
+    title: 'Grafik Pendapatan & Kondisi Stok',
     shortTitle: 'Grafik',
     icon: BarChart3,
-    location: 'Dashboard · Pendapatan 7 hari',
-    find: 'Area chart Pendapatan 7 hari',
-    purpose: 'Membaca tren pendapatan transaksi keluar selama tujuh hari.',
-    route: 'Home → gulir ke “Pendapatan 7 hari”.',
-    steps: ['Lihat tinggi bar per hari.', 'Tekan salah satu bar/hari.', 'Baca tanggal dan nilai terpilih di bawah chart.'],
-    result: 'Pendapatan harian dapat dibandingkan secara visual.',
+    location: 'Dashboard · Pendapatan 7 hari & Laporan · Donut Stok',
+    find: 'Area chart Pendapatan 7 hari & Donut Kondisi Stok',
+    purpose: 'Membaca tren penjualan 7 hari, perbandingan omzet bulan ini vs bulan lalu, split QRIS vs Tunai, serta proporsi stok Aman/Menipis/Habis.',
+    route: 'Home → gulir ke “Pendapatan 7 hari”, atau buka tab Laporan.',
+    steps: ['Lihat tinggi bar per hari.', 'Tekan salah satu bar/hari untuk membaca detail nominal.', 'Buka Laporan untuk melihat Donut Stok & Profit bulanan.'],
+    result: 'Tren omzet, profit modal, dan kesehatan stok terbaca sekilas.',
   },
   {
     id: 'reports',
-    title: 'Laporan',
+    title: 'Laporan, Belanja & Rekap QRIS',
     shortTitle: 'Laporan',
     icon: TrendingUp,
     location: 'Bottom Navigation · Laporan',
     find: 'Icon TrendingUp',
-    purpose: 'Membuka laporan pendapatan, barang masuk, barang keluar, dan stok.',
+    purpose: 'Membuka laporan Pendapatan (Harian/Mingguan/Bulanan/Tahunan), Barang Masuk/Keluar, Stok Barang, Belanja Stok prioritas, dan Rekap QRIS bulanan (siap Salin Nominal TF).',
     route: 'Bottom Navigation → Laporan.',
-    steps: ['Tekan Laporan.', 'Pilih jenis laporan dari Reports Hub.', 'Atur periode/filter pada halaman laporan.'],
-    result: 'Laporan yang dipilih tampil dan siap disimpan sebagai PDF.',
+    steps: [
+      'Tekan Laporan untuk melihat Hero omzet bulanan, Profit, Donut Stok, & metrik setiap menu.',
+      'Buka Transaksi QRIS untuk melihat total bulanan WIB, grafik mingguan, & tombol Salin Nominal TF.',
+      'Buka Belanja untuk menyalakan Mode Belanja saat restock ke supplier.',
+    ],
+    result: 'Seluruh analitik toko, rekap transfer QRIS akhir bulan, dan ekspor PDF siap dalam satu tempat.',
   },
   {
     id: 'print',
-    title: 'Print & PDF',
+    title: 'Print Thermal & PDF',
     shortTitle: 'Print/PDF',
     icon: Printer,
     location: 'Hasil transaksi / Resi Digital / halaman laporan',
     find: 'Printer untuk Print, FileText untuk Simpan PDF',
-    purpose: 'Mencetak resi transaksi atau menyimpan resi/laporan menjadi PDF.',
+    purpose: 'Mencetak resi transaksi ke printer thermal atau menyimpan resi/laporan menjadi PDF (tanpa pernah mencantumkan harga modal pribadi).',
     route: 'Selesaikan transaksi → Print/Lihat Resi, atau buka laporan → Simpan PDF.',
-    steps: ['Kenali icon Print atau PDF.', 'Tekan Print untuk membuka cetak.', 'Tekan Lihat Resi → Save PDF untuk menyimpan resi.'],
-    result: 'Dokumen siap dicetak atau disimpan sebagai file PDF.',
+    steps: ['Kenali icon Print atau PDF.', 'Tekan Print untuk mencetak struk.', 'Tekan Lihat Resi → Save PDF untuk menyimpan resi digital.'],
+    result: 'Struk tercetak rapi dan dokumen PDF siap dibagikan.',
   },
   {
     id: 'voice',
@@ -187,10 +212,14 @@ const guideFeatures: GuideFeature[] = [
     icon: Settings,
     location: 'Bottom Navigation · Setelan',
     find: 'Icon Settings',
-    purpose: 'Mengatur tema, notifikasi, akun, profil, data/koneksi, dan membuka Panduan Penggunaan.',
+    purpose: 'Mengelola profil & toko, tema Terang/Gelap V3, Printer Thermal, Suara QRIS, Update Aplikasi otomatis tanpa uninstall, Logs Input, serta Panduan Penggunaan.',
     route: 'Bottom Navigation → Setelan.',
-    steps: ['Tekan Setelan.', 'Pilih menu yang dibutuhkan.', 'Untuk manual ini, tekan Panduan Penggunaan.'],
-    result: 'Pengaturan aplikasi dan panduan dapat diakses dari satu halaman.',
+    steps: [
+      'Tekan Setelan untuk melihat kartu profil, perangkat, dan pengaturan cepat.',
+      'Saat versi APK baru terbit, popup Update Aplikasi kini otomatis muncul saat membuka aplikasi/login.',
+      'Untuk panduan ini, tekan Panduan Penggunaan kapan saja.',
+    ],
+    result: 'Pengaturan perangkat, update tanpa uninstall, dan panduan tersusun rapi di satu halaman.',
   },
 ]
 
@@ -241,10 +270,10 @@ export function InteractiveGuide({
         <div className="guide-shell">
           <header className="guide-header">
             <div className="min-w-0">
-              <p className="guide-eyebrow">PANDUAN INTERAKTIF</p>
-              <DialogTitle className="guide-title">Panduan Penggunaan Inventory</DialogTitle>
+              <p className="guide-eyebrow">PANDUAN INTERAKTIF · V3.1</p>
+              <DialogTitle className="guide-title">Panduan Penggunaan Inventory V3</DialogTitle>
               <DialogDescription id="inventory-guide-description" className="guide-description">
-                Kenali tombolnya, lihat posisinya, tekan, lalu pelajari hasilnya.
+                Pelajari fitur V3.1: gestur swipe, Spotlight Search, + Stok cepat, profit modal, & rekap QRIS.
               </DialogDescription>
             </div>
             <button type="button" className="guide-close" aria-label="Tutup Panduan" onClick={() => onOpenChange(false)}>
@@ -252,7 +281,7 @@ export function InteractiveGuide({
             </button>
           </header>
 
-          <div className="guide-mobile-tabs" aria-label="Daftar panduan">
+          <div className="guide-mobile-tabs scroll-snap-row" aria-label="Daftar panduan" data-no-page-swipe="true">
             {guideFeatures.map((feature) => {
               const Icon = feature.icon
               return (
@@ -323,11 +352,11 @@ export function InteractiveGuide({
             </Button>
             <span>{activeIndex + 1} / {guideFeatures.length}</span>
             {activeIndex === guideFeatures.length - 1 ? (
-              <Button type="button" onClick={() => onOpenChange(false)} className="bg-teal-700 text-white hover:bg-teal-600">
+              <Button type="button" onClick={() => onOpenChange(false)} className="v3-btn-primary bg-blue-600 text-white hover:bg-blue-500">
                 <CheckCircle2 className="size-4" /> Tutup Panduan
               </Button>
             ) : (
-              <Button type="button" onClick={() => move(1)} className="bg-teal-700 text-white hover:bg-teal-600">
+              <Button type="button" onClick={() => move(1)} className="v3-btn-primary bg-blue-600 text-white hover:bg-blue-500">
                 Berikutnya <ChevronRight className="size-4" />
               </Button>
             )}

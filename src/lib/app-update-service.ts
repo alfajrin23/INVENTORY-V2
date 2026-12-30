@@ -1,10 +1,13 @@
 import { fallbackReleaseSummary, summarizeReleaseBody } from '@/lib/release-notes'
 
 const UPDATE_FEED_URL = 'https://raw.githubusercontent.com/alfajrin23/INVENTORY-V2/feat/qris-dynamic-midtrans/public/app-update.json'
+const GITHUB_LATEST_RELEASE_URL = 'https://api.github.com/repos/alfajrin23/INVENTORY-V2/releases/latest'
 const UPDATE_FEED_CACHE_KEY = 'ab:app-update-feed-cache:v1'
 
 export const UPDATE_CHECK_KEY = 'ab:last-update-check-at'
 export const UPDATE_DISMISSED_KEY = 'ab:last-update-dismissed-version'
+export const UPDATE_SESSION_DISMISSED_KEY = 'ab:session-update-dismissed-version'
+export const UPDATE_AVAILABLE_EVENT = 'ab:app-update-available'
 export const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000
 
 export type AvailableUpdate = {
@@ -136,7 +139,52 @@ function writeCachedUpdate(update: AvailableUpdate) {
   }
 }
 
-export async function checkAvailableAppUpdate(currentVersion: string): Promise<AppUpdateCheck> {
+type GitHubLatestReleasePayload = {
+  draft?: boolean
+  prerelease?: boolean
+  tag_name?: unknown
+  name?: unknown
+  body?: unknown
+  html_url?: unknown
+  published_at?: unknown
+  assets?: Array<{ name?: unknown; browser_download_url?: unknown }>
+}
+
+async function fetchLatestGitHubReleaseFallback(): Promise<AvailableUpdate | null> {
+  const controller = new AbortController()
+  const timeout = window.setTimeout(() => controller.abort(), 3500)
+  try {
+    const response = await fetch(GITHUB_LATEST_RELEASE_URL, {
+      headers: { Accept: 'application/vnd.github+json' },
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+    if (!response.ok) return null
+    const payload = (await response.json()) as GitHubLatestReleasePayload
+    if (payload.draft || payload.prerelease) return null
+    const apkAsset = (payload.assets ?? []).find(
+      asset => typeof asset.name === 'string' && asset.name.toLowerCase() === 'abelektronik-inventory.apk',
+    )
+    if (!apkAsset || typeof apkAsset.browser_download_url !== 'string') return null
+    return parseUpdateManifest({
+      version: payload.tag_name,
+      title: payload.name,
+      body: payload.body,
+      apkUrl: apkAsset.browser_download_url,
+      releaseUrl: payload.html_url,
+      publishedAt: payload.published_at,
+    })
+  } catch {
+    return null
+  } finally {
+    window.clearTimeout(timeout)
+  }
+}
+
+export async function checkAvailableAppUpdate(
+  currentVersion: string,
+  options: { forceLatestFallback?: boolean } = {},
+): Promise<AppUpdateCheck> {
   let latestRelease: AvailableUpdate | null = null
 
   try {
@@ -151,7 +199,29 @@ export async function checkAvailableAppUpdate(currentVersion: string): Promise<A
     writeCachedUpdate(latestRelease)
   } catch (error) {
     latestRelease = readCachedUpdate()
-    if (!latestRelease) throw error
+    if (!latestRelease) {
+      if (options.forceLatestFallback) {
+        const fallbackRelease = await fetchLatestGitHubReleaseFallback()
+        if (fallbackRelease) {
+          writeCachedUpdate(fallbackRelease)
+          latestRelease = fallbackRelease
+        }
+      }
+      if (!latestRelease) throw error
+    }
+  }
+
+  // Bypass 5-min raw.githubusercontent.com Fastly CDN cache if a newer signed GitHub Release is already published
+  if (
+    options.forceLatestFallback
+    && latestRelease
+    && compareAppVersions(latestRelease.version, currentVersion) <= 0
+  ) {
+    const newerRelease = await fetchLatestGitHubReleaseFallback()
+    if (newerRelease && compareAppVersions(newerRelease.version, latestRelease.version) > 0) {
+      latestRelease = newerRelease
+      writeCachedUpdate(newerRelease)
+    }
   }
 
   const update = compareAppVersions(latestRelease.version, currentVersion) > 0 ? latestRelease : null
