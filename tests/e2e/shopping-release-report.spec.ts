@@ -34,7 +34,7 @@ test('shopping cancel never changes stock while confirm uses incoming transactio
 
   const afterConfirm = await page.evaluate(() => JSON.parse(localStorage.getItem('ab-elektronik-v2-data') ?? '{}') as InventoryData)
   expect(afterConfirm.history).toHaveLength(before.history.length + 1)
-  expect(afterConfirm.history.at(-1)).toMatchObject({ kategori: 'masuk', keterangan: 'Belanja stok', jumlah: 2, namaBarang: productName })
+  expect(afterConfirm.history[0]).toMatchObject({ kategori: 'masuk', keterangan: 'Belanja stok', jumlah: 2, namaBarang: productName })
 })
 
 test('Shopping Mode survives reload per store and finish clears local active state', async ({ page }) => {

@@ -1,7 +1,10 @@
 import {
+  type CalendarWeekBucket,
   endOfDay,
   endOfMonth,
   formatCurrency,
+  getCalendarWeekIndexForDay,
+  getCalendarWeeksOfMonth,
   indonesiaDays,
   indonesiaMonths,
   isWithinDateRange,
@@ -291,4 +294,153 @@ export function getTotalRevenue(rows: RevenueRow[]) {
 
 export function getStockValue(products: Product[]) {
   return products.reduce((sum, product) => sum + product.harga * product.stok, 0)
+}
+
+export type MonthlyWeeklyRevenuePoint = {
+  bucket: CalendarWeekBucket
+  revenue: number
+  transactions: number
+  units: number
+  qrisTotal: number
+  cashTotal: number
+}
+
+export function getMonthlyWeeklyRevenueSeries(
+  history: HistoryItem[],
+  year: number,
+  monthIndex: number,
+): MonthlyWeeklyRevenuePoint[] {
+  const weeks = getCalendarWeeksOfMonth(year, monthIndex)
+  const points: MonthlyWeeklyRevenuePoint[] = weeks.map(bucket => ({
+    bucket,
+    revenue: 0,
+    transactions: 0,
+    units: 0,
+    qrisTotal: 0,
+    cashTotal: 0,
+  }))
+  const monthStart = startOfMonth(year, monthIndex)
+  const monthEnd = endOfMonth(year, monthIndex)
+
+  for (const item of history) {
+    if (item.kategori !== 'keluar' || !isWithinDateRange(item.tanggal, monthStart, monthEnd)) continue
+    const date = new Date(item.tanggal)
+    const weekIdx = getCalendarWeekIndexForDay(year, monthIndex, date.getDate())
+    const point = points[weekIdx]
+    if (!point) continue
+    const amount = item.harga * item.jumlah
+    point.revenue += amount
+    point.transactions += 1
+    point.units += item.jumlah
+    if (isQrisHistoryItem(item)) point.qrisTotal += amount
+    else point.cashTotal += amount
+  }
+
+  return points
+}
+
+export type WeekDailyRevenuePoint = {
+  day: number
+  dateStr: string
+  weekdayShort: string
+  revenue: number
+  transactions: number
+  units: number
+}
+
+export function getWeekDailyRevenueSeries(
+  history: HistoryItem[],
+  bucket: CalendarWeekBucket,
+): WeekDailyRevenuePoint[] {
+  const points: WeekDailyRevenuePoint[] = []
+  const byDay = new Map<number, WeekDailyRevenuePoint>()
+
+  for (let day = bucket.startDay; day <= bucket.endDay; day += 1) {
+    const date = new Date(bucket.year, bucket.monthIndex, day)
+    const point: WeekDailyRevenuePoint = {
+      day,
+      dateStr: toInputDate(date),
+      weekdayShort: indonesiaDays[date.getDay()].slice(0, 3),
+      revenue: 0,
+      transactions: 0,
+      units: 0,
+    }
+    points.push(point)
+    byDay.set(day, point)
+  }
+
+  for (const item of history) {
+    if (item.kategori !== 'keluar' || !isWithinDateRange(item.tanggal, bucket.start, bucket.end)) continue
+    const date = new Date(item.tanggal)
+    const point = byDay.get(date.getDate())
+    if (!point) continue
+    point.revenue += item.harga * item.jumlah
+    point.transactions += 1
+    point.units += item.jumlah
+  }
+
+  return points
+}
+
+export type DailyTimeBlockPoint = {
+  key: 'pagi' | 'siang' | 'sore' | 'malam'
+  label: string
+  range: string
+  revenue: number
+  transactions: number
+}
+
+export function getDailyTimeBlockSeries(history: HistoryItem[], date: Date): DailyTimeBlockPoint[] {
+  const blocks: DailyTimeBlockPoint[] = [
+    { key: 'pagi', label: 'Pagi', range: '00–11', revenue: 0, transactions: 0 },
+    { key: 'siang', label: 'Siang', range: '11–15', revenue: 0, transactions: 0 },
+    { key: 'sore', label: 'Sore', range: '15–19', revenue: 0, transactions: 0 },
+    { key: 'malam', label: 'Malam', range: '19–24', revenue: 0, transactions: 0 },
+  ]
+  const start = startOfDay(date)
+  const end = endOfDay(date)
+
+  for (const item of history) {
+    if (item.kategori !== 'keluar' || !isWithinDateRange(item.tanggal, start, end)) continue
+    const hour = new Date(item.tanggal).getHours()
+    const index = hour < 11 ? 0 : hour < 15 ? 1 : hour < 19 ? 2 : 3
+    blocks[index].revenue += item.harga * item.jumlah
+    blocks[index].transactions += 1
+  }
+
+  return blocks
+}
+
+export type AnnualMonthlyRevenuePoint = {
+  monthIndex: number
+  shortLabel: string
+  label: string
+  revenue: number
+  transactions: number
+  units: number
+}
+
+export function getAnnualMonthlyRevenueSeries(history: HistoryItem[], year: number): AnnualMonthlyRevenuePoint[] {
+  const points: AnnualMonthlyRevenuePoint[] = indonesiaMonths.map((label, monthIndex) => ({
+    monthIndex,
+    shortLabel: label.slice(0, 3),
+    label,
+    revenue: 0,
+    transactions: 0,
+    units: 0,
+  }))
+  const yearStart = new Date(year, 0, 1, 0, 0, 0, 0)
+  const yearEnd = new Date(year, 11, 31, 23, 59, 59, 999)
+
+  for (const item of history) {
+    if (item.kategori !== 'keluar' || !isWithinDateRange(item.tanggal, yearStart, yearEnd)) continue
+    const date = new Date(item.tanggal)
+    const point = points[date.getMonth()]
+    if (!point) continue
+    point.revenue += item.harga * item.jumlah
+    point.transactions += 1
+    point.units += item.jumlah
+  }
+
+  return points
 }

@@ -26,7 +26,7 @@ import { TableSkeleton } from '@/components/shared/data-state'
 import { BottomSheetDragHandle } from '@/components/shared/mobile-gestures'
 import { useInventory } from '@/hooks/use-inventory'
 import { useToast } from '@/hooks/use-toast'
-import { formatCurrency } from '@/lib/format'
+import { formatCurrency, getCalendarWeekIndexForDay, getCalendarWeeksOfMonth } from '@/lib/format'
 import { smartMatchText } from '@/lib/smart-search'
 import { demoEnabled, supabase } from '@/lib/supabase'
 import type { StoreRecord } from '@/lib/types'
@@ -50,11 +50,14 @@ const monthFormatter = new Intl.DateTimeFormat('id-ID', { month: 'long', year: '
 
 function qrisMonthForOffset(monthOffset = 0, now = new Date()) {
   const wib = new Date(now.getTime() + wibOffset)
-  const year = wib.getUTCFullYear()
-  const month = wib.getUTCMonth() + monthOffset
-  const startUtcMs = Date.UTC(year, month, 1) - wibOffset
-  const endUtcMs = Date.UTC(year, month + 1, 1) - wibOffset
+  const normalized = new Date(Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth() + monthOffset, 1))
+  const year = normalized.getUTCFullYear()
+  const monthIndex = normalized.getUTCMonth()
+  const startUtcMs = Date.UTC(year, monthIndex, 1) - wibOffset
+  const endUtcMs = Date.UTC(year, monthIndex + 1, 1) - wibOffset
   return {
+    year,
+    monthIndex,
     label: monthFormatter.format(new Date(startUtcMs + wibOffset)),
     start: new Date(startUtcMs).toISOString(),
     end: new Date(endUtcMs).toISOString(),
@@ -195,16 +198,20 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
     void refresh(false, nextOffset)
   }
 
-  // Client-side visual analytics derived purely from loaded payments for the selected WIB month (zero extra queries)
+  // Client-side visual analytics derived purely from loaded payments for the selected WIB month (zero extra queries).
+  // Weeks strictly follow the calendar month (Sun–Sat), e.g. Dec 2026 = 5 weeks: 1–5, 6–12, 13–19, 20–26, 27–31.
   const monthVisuals = useMemo(() => {
     const startMs = new Date(period.start).getTime()
     const endMs = new Date(period.end).getTime()
-    const weeks = [
-      { label: 'Mg 1', range: '1–7', amount: 0, count: 0 },
-      { label: 'Mg 2', range: '8–14', amount: 0, count: 0 },
-      { label: 'Mg 3', range: '15–21', amount: 0, count: 0 },
-      { label: 'Mg 4', range: '22–Akhir', amount: 0, count: 0 },
-    ]
+    const calendarWeeks = getCalendarWeeksOfMonth(period.year, period.monthIndex)
+    const weeks = calendarWeeks.map(bucket => ({
+      weekNumber: bucket.weekNumber,
+      label: bucket.shortLabel,
+      fullLabel: bucket.label,
+      range: bucket.rangeLabel,
+      amount: 0,
+      count: 0,
+    }))
     let autoCount = 0
     let manualCount = 0
 
@@ -214,7 +221,10 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
       const paidMs = new Date(paidRef).getTime()
       if (paidMs < startMs || paidMs >= endMs) continue
       const dayOfMonth = new Date(paidMs + wibOffset).getUTCDate()
-      const weekIndex = Math.min(3, Math.floor((dayOfMonth - 1) / 7))
+      const weekIndex = Math.min(
+        weeks.length - 1,
+        getCalendarWeekIndexForDay(period.year, period.monthIndex, dayOfMonth),
+      )
       weeks[weekIndex].amount += Number(payment.gross_amount)
       weeks[weekIndex].count += 1
       if (payment.confirmation_source === 'notification' || payment.confirmation_source === 'provider') autoCount += 1
@@ -226,7 +236,7 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
     const autoPct = totalTracked > 0 ? Math.round((autoCount / totalTracked) * 100) : 0
 
     return { weeks, maxWeekAmount, autoCount, manualCount, totalTracked, autoPct }
-  }, [payments, period.end, period.start])
+  }, [payments, period.end, period.monthIndex, period.start, period.year])
 
   const copyTransferAmount = async () => {
     const amount = currentMonthlyResult?.revenue?.amount
@@ -494,62 +504,83 @@ function QrisHistory({ activeStore, isDemo, isCashier }: { activeStore: StoreRec
       </section>
     ) : null}
 
-    {/* Weekly QRIS Breakdown Visualization (read-only from loaded payments) */}
-    {canLoadHistory && monthVisuals.totalTracked > 0 ? (
-      <GlassPanel glow="none" className="p-4">
+    {/* Weekly QRIS Breakdown Visualization (Calendar-accurate weeks per month, read-only from loaded payments) */}
+    {canLoadHistory && (monthVisuals.totalTracked > 0 || (confirmedSummary?.count ?? 0) > 0) ? (
+      <GlassPanel glow="none" className="p-3.5 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <BarChart3 className="size-4 text-blue-500" />
-            <h2 className="text-sm font-bold text-white">Visualisasi QRIS per Minggu ({period.label})</h2>
+            <div>
+              <h2 className="text-sm font-bold text-white">Visualisasi QRIS per Minggu ({period.label})</h2>
+              <p className="text-[11px] text-white/55">Sesuai kalender · {monthVisuals.weeks.length} minggu (Min–Sab)</p>
+            </div>
           </div>
-          <span className="text-xs text-white/60">
-            Otomatis {monthVisuals.autoPct}% · Manual {100 - monthVisuals.autoPct}%
-          </span>
+          {monthVisuals.totalTracked > 0 && (
+            <span className="text-xs text-white/60">
+              Otomatis {monthVisuals.autoPct}% · Manual {100 - monthVisuals.autoPct}%
+            </span>
+          )}
         </div>
 
-        <div className="mt-4 grid grid-cols-4 gap-2" role="group" aria-label="Grafik mingguan QRIS" data-no-page-swipe="true">
+        <div
+          className="mt-4 grid gap-1.5 sm:gap-2"
+          style={{ gridTemplateColumns: `repeat(${monthVisuals.weeks.length}, minmax(0, 1fr))` }}
+          role="group"
+          aria-label="Grafik mingguan QRIS"
+          data-no-page-swipe="true"
+        >
           {monthVisuals.weeks.map((week, index) => {
             const heightPct = week.amount > 0 ? Math.max(14, Math.round((week.amount / monthVisuals.maxWeekAmount) * 100)) : 6
             const active = selectedWeek === index
             return (
               <button
-                key={week.label}
+                key={`${period.year}-${period.monthIndex}-${week.weekNumber}`}
                 type="button"
+                aria-label={`${week.fullLabel} tanggal ${week.range}: ${week.count} transaksi`}
                 aria-pressed={active}
                 onClick={() => setSelectedWeek(active ? null : index)}
                 className={cn(
-                  'flex flex-col items-center gap-1.5 rounded-xl border p-2 transition',
+                  'flex min-w-0 flex-col items-center gap-1 rounded-xl border px-1 py-2 transition sm:px-2',
                   active
-                    ? 'border-blue-500 bg-blue-500/12'
+                    ? 'border-blue-500 bg-blue-500/14 shadow-sm'
                     : 'border-white/10 bg-white/[0.04] hover:border-blue-400/40',
                 )}
               >
-                <div className="flex h-20 w-full items-end justify-center px-2">
+                <div className="flex h-20 w-full items-end justify-center px-1 sm:px-2">
                   <span
                     className={cn(
                       'block w-full rounded-t-lg transition-all',
-                      active || week.amount > 0 ? 'bg-gradient-to-t from-blue-600 to-sky-400' : 'bg-slate-400/30',
+                      active
+                        ? 'bg-gradient-to-t from-blue-600 to-cyan-400'
+                        : week.amount > 0
+                          ? 'bg-gradient-to-t from-blue-600/85 to-sky-400/85'
+                          : 'bg-slate-400/28',
                     )}
                     style={{ height: `${heightPct}%` }}
                   />
                 </div>
-                <span className="text-xs font-bold">{week.label}</span>
-                <span className="text-[11px] opacity-65">{week.count} trx</span>
+                <span className="truncate text-[11px] font-bold sm:text-xs">{week.label}</span>
+                <span className="truncate font-mono text-[10px] font-semibold text-blue-500 dark:text-blue-300">{week.range}</span>
+                <span className="truncate text-[10px] opacity-65">{week.count} trx</span>
               </button>
             )
           })}
         </div>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-xs">
-          <span className="opacity-75">
-            {selectedWeek !== null
-              ? `${monthVisuals.weeks[selectedWeek].label} (tgl ${monthVisuals.weeks[selectedWeek].range}) · ${monthVisuals.weeks[selectedWeek].count} transaksi`
-              : `Konfirmasi otomatis: ${monthVisuals.autoCount} · manual: ${monthVisuals.manualCount}`}
-          </span>
-          {selectedWeek !== null && (
-            <strong className="font-mono text-sm font-bold">
-              {hideTotal ? 'Rp •••••' : formatCurrency(monthVisuals.weeks[selectedWeek].amount)}
-            </strong>
+          {selectedWeek !== null && monthVisuals.weeks[selectedWeek] ? (
+            <>
+              <span className="opacity-80">
+                {monthVisuals.weeks[selectedWeek].fullLabel} (tgl {monthVisuals.weeks[selectedWeek].range} {period.label}) · {monthVisuals.weeks[selectedWeek].count} transaksi
+              </span>
+              <strong className="font-mono text-sm font-bold">
+                {hideTotal ? 'Rp •••••' : formatCurrency(monthVisuals.weeks[selectedWeek].amount)}
+              </strong>
+            </>
+          ) : (
+            <span className="opacity-75">
+              Ketuk minggu kalender di atas untuk rincian · Otomatis: {monthVisuals.autoCount} · Manual: {monthVisuals.manualCount}
+            </span>
           )}
         </div>
       </GlassPanel>

@@ -17,6 +17,7 @@ import { Link, useOutletContext } from 'react-router-dom'
 
 import { GlassPanel } from '@/components/shared/glass-panel'
 import { useInventory } from '@/hooks/use-inventory'
+import { useRestockRecommendations } from '@/hooks/use-restock-recommendations'
 import {
   getMonthlyRevenueComparison,
   getProfitSummary,
@@ -26,7 +27,6 @@ import {
 } from '@/lib/analytics'
 import { formatCurrency, formatNumber, isWithinDateRange } from '@/lib/format'
 import { routes } from '@/lib/navigation'
-import { buildRestockRecommendations } from '@/lib/restock'
 import { demoEnabled, supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 
@@ -90,9 +90,10 @@ export function ReportsHubPage() {
   )
   const stockHealth = useMemo(() => getStockHealthSummary(products), [products])
   const stockValue = useMemo(() => getStockValue(products), [products])
-  const restockItems = useMemo(
-    () => buildRestockRecommendations(products, history, activeStore?.id),
-    [activeStore?.id, history, products],
+  const { recommendations: restockItems } = useRestockRecommendations()
+  const hotRestockCount = useMemo(
+    () => restockItems.filter(item => item.priorityScore >= 50).length,
+    [restockItems],
   )
   const fallbackQrisCount = useMemo(
     () => history.filter(
@@ -282,7 +283,7 @@ export function ReportsHubPage() {
               )}
             </span>
             <small className="mt-1 block text-xs text-[var(--mobile-muted)]">
-              {stockHealth.emptyCount} habis · {stockHealth.lowCount} menipis · saran jumlah otomatis
+              {hotRestockCount > 0 ? `${hotRestockCount} laris prioritas · ` : ''}{stockHealth.emptyCount} habis · {stockHealth.lowCount} menipis
             </small>
           </span>
           <ChevronRight size={18} className="shrink-0 text-[var(--mobile-muted)]" />

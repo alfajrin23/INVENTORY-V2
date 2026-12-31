@@ -7,14 +7,10 @@ const CACHE_KEY = 'ab:release-notes-cache:v1'
 export const LAST_SEEN_RELEASE_NOTES_KEY = 'ab:last-seen-release-notes-version:v1'
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000
 const CURRENT_RELEASE_SUMMARY = [
-  'Smart Search Spotlight (Ctrl+K & tombol cari header) toleran typo, saran instan, hasil berkelompok, dan empty state dengan tombol + Tambah langsung.',
-  'Data Barang kini dilengkapi tombol + Stok Cepat (+1/+5/+10/+20/+50), Action Sheet modern (Detail, Edit, Barcode, Hapus), dan form Edit 3-zona yang nyaman dengan tombol Simpan selalu menempel.',
-  'Gestur mobile native di seluruh halaman: geser layar kanan/kiri untuk pindah menu (Home ↔ Barang ↔ Laporan ↔ Setelan), Pull-to-Refresh, scroll-snap kategori, sticky search bar, dan swipe tutup bottom sheet.',
-  'Redesign V3 untuk halaman Profil & Cabang, Laporan Pendapatan, Barang Masuk, Barang Keluar, dan Stok Barang lengkap dengan Hero omzet/profil dan simbol kategori.',
-  'Tombol Belanja dan Transaksi QRIS di Hub Laporan kini menampilkan metrik live (jumlah item prioritas & total QRIS bulanan WIB).',
-  'Panduan Penggunaan & Panduan Aplikasi diperbarui sepenuhnya untuk fitur V3.1.',
-  'Riwayat QRIS kini memiliki pilihan Konfirmasi manual (Berhasil) dan Tandai Gagal (salah buat/bayar tunai/dibatalkan) agar transaksi salah tidak masuk ke total pendapatan QRIS.',
-  'Modal Update Aplikasi kini otomatis muncul setiap baru buka APK / baru login bila ada versi baru (dengan fallback anti-delay CDN).',
+  'Tampilan baru Laporan Pendapatan dengan 4 tombol filter modern (Harian, Mingguan, Bulanan, Tahunan), badge tren perbandingan periode, filter metode QRIS/Tunai, serta grafik interaktif di setiap periode.',
+  'Seluruh filter dan visualisasi mingguan (Riwayat QRIS, Laporan Pendapatan Mingguan, Laporan Bulanan, dan preset Mutasi) kini mengikuti kalender asli bulan berjalan (Minggu–Sabtu, contoh Desember 2026 = 5 minggu: 1–5, 6–12, 13–19, 20–26, 27–31).',
+  'Menu Belanja kini jauh lebih cerdas berbasis algoritma database (RPC PostgreSQL): memprioritaskan produk paling laris & paling sering dibeli yang stoknya habis/menipis di urutan paling atas lengkap dengan skor prioritas, frekuensi pembelian, estimasi hari habis, preset jumlah cepat, dan tombol Salin WA.',
+  'Rekomendasi Restock di Laporan Barang Keluar & Hub Laporan kini menampilkan skor prioritas dan frekuensi beli pelanggan secara sinkron.',
 ]
 
 export type ReleaseNote = {

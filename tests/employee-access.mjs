@@ -225,7 +225,99 @@ try {
     JSON.stringify([{ productId: costProductId, quantity: 1 }]),
   ])
 
-  console.log('PASS: owner branch creation assigns the authenticated owner; managers and cashiers cannot create stores; employee roles, transaction limits, audit attribution, optional harga_modal profit snapshots, and QRIS manual fail confirmation are enforced (no QRIS payment was confirmed).')
+  // Verify V3.2 Smart Database-Driven Restock Recommendation RPC
+  await db.exec('reset role;')
+  await db.exec(await readFile(new URL('../supabase/migrations/20261231100000_smart_restock_recommendations_rpc.sql', import.meta.url), 'utf8'))
+  await db.exec(`set role authenticated; set request.jwt.claim.sub='${owner}';`)
+
+  const bestEmptyId = (await db.query(
+    `insert into public.products(store_id,nama_barang,brand,harga,harga_modal,stok,barcode)
+     values($1,'Kapasitor 4uF Laris','San-Ei',15000,9000,12,'SMART-BEST-EMPTY') returning id`,
+    [store],
+  )).rows[0].id
+  const fastDepletingId = (await db.query(
+    `insert into public.products(store_id,nama_barang,brand,harga,harga_modal,stok,barcode)
+     values($1,'Saklar Kipas Laris','Miyako',12000,7000,28,'SMART-FAST-DEPLETE') returning id`,
+    [store],
+  )).rows[0].id
+  const deadEmptyId = (await db.query(
+    `insert into public.products(store_id,nama_barang,brand,harga,harga_modal,stok,barcode)
+     values($1,'IC Langka Mati','Generic',45000,30000,0,'SMART-DEAD-EMPTY') returning id`,
+    [store],
+  )).rows[0].id
+  const deadLowId = (await db.query(
+    `insert into public.products(store_id,nama_barang,brand,harga,harga_modal,stok,barcode)
+     values($1,'Bracket Jarang Laku','Generic',20000,12000,3,'SMART-DEAD-LOW') returning id`,
+    [store],
+  )).rows[0].id
+  const safeId = (await db.query(
+    `insert into public.products(store_id,nama_barang,brand,harga,harga_modal,stok,barcode)
+     values($1,'Isolasi Aman Banyak','3M',8000,4500,80,'SMART-SAFE') returning id`,
+    [store],
+  )).rows[0].id
+
+  // Record 4 separate sales for bestEmptyId until stok reaches 0 (12 units across 4 tx)
+  for (let i = 0; i < 4; i += 1) {
+    await db.query(`select public.process_inventory_transaction($1,$2,'keluar',$3::jsonb)`, [
+      store,
+      `00000000-0000-4000-8000-00000000020${i}`,
+      JSON.stringify([{ productId: bestEmptyId, quantity: 3 }]),
+    ])
+  }
+  // Record 5 separate sales for fastDepletingId leaving stok=8 (20 units across 5 tx -> depletes in ~2.8 days!)
+  for (let i = 0; i < 5; i += 1) {
+    await db.query(`select public.process_inventory_transaction($1,$2,'keluar',$3::jsonb)`, [
+      store,
+      `00000000-0000-4000-8000-00000000021${i}`,
+      JSON.stringify([{ productId: fastDepletingId, quantity: 4 }]),
+    ])
+  }
+  // Safe product sells only 1 unit, plenty of stock left (79)
+  await db.query(`select public.process_inventory_transaction($1,$2,'keluar',$3::jsonb)`, [
+    store,
+    '00000000-0000-4000-8000-000000000220',
+    JSON.stringify([{ productId: safeId, quantity: 1 }]),
+  ])
+
+  const smartRows = (await db.query(
+    `select public.get_smart_restock_recommendations($1) as result`,
+    [store],
+  )).rows[0].result
+  assert.ok(Array.isArray(smartRows) && smartRows.length >= 4)
+
+  const rankOf = (id) => smartRows.findIndex(item => item.id === id)
+  const itemOf = (id) => smartRows.find(item => item.id === id)
+
+  // 1. Best-selling empty & fast-depleting best-seller MUST rank above stagnant zero-sale items!
+  assert.equal(rankOf(bestEmptyId), 0, 'Best-selling empty product must rank #1')
+  assert.ok(rankOf(fastDepletingId) >= 0 && rankOf(fastDepletingId) < rankOf(deadEmptyId), 'Fast-depleting best-seller (stok=8) must rank above zero-sale empty item')
+  assert.ok(rankOf(deadEmptyId) < rankOf(deadLowId), 'Zero-sale empty item ranks above zero-sale low item')
+  assert.equal(rankOf(safeId), -1, 'Safe high-stock slow product must not be recommended')
+
+  // 2. Verify accurate DB metrics & strict harga_modal privacy
+  assert.equal(itemOf(bestEmptyId).status, 'habis')
+  assert.equal(itemOf(bestEmptyId).txCount30, 4)
+  assert.equal(itemOf(bestEmptyId).sold30, 12)
+  assert.ok(itemOf(bestEmptyId).priorityScore >= 85)
+
+  assert.equal(itemOf(fastDepletingId).status, 'laris')
+  assert.equal(itemOf(fastDepletingId).txCount30, 5)
+  assert.equal(itemOf(fastDepletingId).sold30, 20)
+  assert.ok(itemOf(fastDepletingId).suggestedQty > 0)
+
+  for (const row of smartRows) {
+    assert.equal('harga_modal' in row, false, 'harga_modal must NEVER be exposed by restock RPC')
+    assert.equal('hargaModal' in row, false, 'hargaModal must NEVER be exposed by restock RPC')
+  }
+
+  // 3. Tenant isolation: otherOwner cannot read this store's smart recommendations
+  await db.exec(`reset role; set role authenticated; set request.jwt.claim.sub='${otherOwner}';`)
+  await assert.rejects(
+    db.query(`select public.get_smart_restock_recommendations($1)`, [store]),
+    /Akses toko ditolak/,
+  )
+
+  console.log('PASS: owner branch creation assigns the authenticated owner; managers and cashiers cannot create stores; employee roles, transaction limits, audit attribution, optional harga_modal profit snapshots, QRIS manual fail confirmation, and V3.2 smart database restock recommendations are enforced (no QRIS payment was confirmed).')
 } finally {
   await db.close()
 }

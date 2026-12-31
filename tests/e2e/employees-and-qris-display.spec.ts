@@ -198,6 +198,132 @@ test('QRIS history lets user mark a mistaken pending transaction as failed witho
   await expect(summary).toContainText('Rp 100.000')
 })
 
+test('QRIS weekly visualization maps December 2026 into 5 exact calendar weeks (1–5 through 27–31) and Shopping uses DB RPC', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await page.clock.setFixedTime(new Date('2026-12-30T10:00:00Z'))
+  const mock = await mockSignedInSupabase(page, 'owner')
+  const payments = [
+    {
+      id: 'w1',
+      order_id: 'ABE-DEC-W1',
+      gross_amount: '50000',
+      status: 'paid',
+      provider_status: 'settlement',
+      confirmation_source: 'notification',
+      failure_reason: null,
+      created_at: '2026-12-03T04:00:00Z',
+      expires_at: '2026-12-03T04:15:00Z',
+      paid_at: '2026-12-03T04:01:00Z', // Dec 3 WIB -> Minggu ke-1 (1–5)
+    },
+    {
+      id: 'w2',
+      order_id: 'ABE-DEC-W2',
+      gross_amount: '75000',
+      status: 'paid',
+      provider_status: 'settlement',
+      confirmation_source: 'manual',
+      failure_reason: null,
+      created_at: '2026-12-06T03:00:00Z',
+      expires_at: '2026-12-06T03:15:00Z',
+      paid_at: '2026-12-06T03:01:00Z', // Dec 6 WIB (Sunday) -> Minggu ke-2 (6–12)
+    },
+    {
+      id: 'w5',
+      order_id: 'ABE-DEC-W5',
+      gross_amount: '120000',
+      status: 'paid',
+      provider_status: 'settlement',
+      confirmation_source: 'notification',
+      failure_reason: null,
+      created_at: '2026-12-29T05:00:00Z',
+      expires_at: '2026-12-29T05:15:00Z',
+      paid_at: '2026-12-29T05:01:00Z', // Dec 29 WIB -> Minggu ke-5 (27–31)
+    },
+  ]
+
+  await page.route('**/rest/v1/qris_payments?*', async route => {
+    const headers = {
+      'access-control-allow-origin': '*',
+      'access-control-allow-headers': '*',
+      'access-control-allow-methods': 'GET,OPTIONS',
+    }
+    if (route.request().method() === 'OPTIONS') { await route.fulfill({ status: 204, headers }); return }
+    const params = new URL(route.request().url()).searchParams
+    if (params.get('select') === 'id,gross_amount') {
+      const cursor = params.get('id')?.slice(3) ?? ''
+      await route.fulfill({
+        headers,
+        json: payments
+          .map(p => ({ id: p.id, gross_amount: p.gross_amount }))
+          .filter(p => p.id > cursor),
+      })
+      return
+    }
+    await route.fulfill({ headers, json: payments })
+  })
+
+  await page.route('**/rest/v1/rpc/get_smart_restock_recommendations', async route => {
+    const headers = {
+      'access-control-allow-origin': '*',
+      'access-control-allow-headers': '*',
+      'access-control-allow-methods': 'POST,OPTIONS',
+    }
+    if (route.request().method() === 'OPTIONS') { await route.fulfill({ status: 204, headers }); return }
+    await route.fulfill({
+      headers,
+      json: [
+        {
+          id: ids.product,
+          name: 'Lampu QRIS',
+          brand: 'Philips',
+          barcode: '987',
+          stock: 5,
+          sold7: 14,
+          sold30: 36,
+          sold90: 80,
+          txCount7: 6,
+          txCount30: 19,
+          txCount90: 42,
+          activeDays30: 12,
+          dailyVelocity: 2,
+          daysUntilEmpty: 2.5,
+          isBestSeller: true,
+          lastSoldAt: '2026-12-30T08:00:00Z',
+          targetStock: 53,
+          suggestedQty: 48,
+          status: 'kritis',
+          priority: 2,
+          priorityScore: 95,
+          priorityTier: 'sangat_prioritas',
+          reason: 'Laris, habis ~3 hr · 19× dibeli (30 hr)',
+        },
+      ],
+    })
+  })
+
+  await mock.signIn()
+  await page.goto('/qris.html')
+
+  const chart = page.getByRole('group', { name: 'Grafik mingguan QRIS' })
+  await expect(chart).toBeVisible()
+  await expect(chart.getByRole('button')).toHaveCount(5)
+  for (const range of ['1–5', '6–12', '13–19', '20–26', '27–31']) {
+    await expect(chart).toContainText(range)
+  }
+  await chart.getByRole('button', { name: /Minggu ke-5 tanggal 27–31/ }).click()
+  await expect(page.getByText(/Minggu ke-5 \(tgl 27–31 Desember 2026\)/)).toBeVisible()
+  await expect(page.getByText('Rp 120.000').first()).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+
+  // Verify Belanja uses live PostgreSQL RPC and shows Algoritma Database badge
+  await page.goto('/belanja.html')
+  await expect(page.getByText('Algoritma Database')).toBeVisible()
+  const shoppingList = page.getByRole('region', { name: 'Daftar barang yang perlu dibeli' })
+  await expect(shoppingList.getByText('19× dibeli', { exact: true })).toBeVisible()
+  await expect(shoppingList.getByText('Skor 95', { exact: true })).toBeVisible()
+  await expect(shoppingList.getByText('+48', { exact: true })).toBeVisible()
+})
+
 async function mockSignedInSupabase(page: Page, role: 'owner' | 'manager' | 'cashier', options: { qris?: boolean | 'legacy' | 'mismatched'; employeeInvite?: boolean; autoConfirmNotification?: boolean } = {}) {
   const userId = role === 'owner' ? ids.owner : role === 'manager' ? ids.manager : ids.cashier
   const email = role === 'owner' ? 'owner@example.test' : role === 'manager' ? 'manager@example.test' : 'cashier@example.test'

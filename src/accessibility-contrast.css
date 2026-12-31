@@ -144,17 +144,34 @@
   color: #0f172a !important;
 }
 
-.light section[aria-label="Daftar barang yang perlu dibeli"] article p,
-.light section[aria-label="Daftar barang yang perlu dibeli"] article p * {
+.light section[aria-label="Daftar barang yang perlu dibeli"] article p:not(.text-blue-500),
+.light section[aria-label="Daftar barang yang perlu dibeli"] article p:not(.text-blue-500) * {
   color: #52627a !important;
+}
+
+.light section[aria-label="Daftar barang yang perlu dibeli"] article p.text-blue-500 {
+  color: #1d4ed8 !important;
 }
 
 .light section[aria-label="Daftar barang yang perlu dibeli"] article > div > div:last-child > span {
   color: #334155 !important;
 }
 
-.light section[aria-label="Daftar barang yang perlu dibeli"] article strong {
+.light section[aria-label="Daftar barang yang perlu dibeli"] article strong:not(.shopping-suggested-qty) {
   color: #0f172a !important;
+}
+
+.light section[aria-label="Daftar barang yang perlu dibeli"] article strong.shopping-suggested-qty {
+  color: #047857 !important;
+}
+
+.light section[aria-label="Daftar barang yang perlu dibeli"] article .shopping-rank-pill.v3-preserve-color {
+  color: #ffffff !important;
+}
+
+.light section[aria-label="Daftar barang yang perlu dibeli"] article .shopping-rank-pill:not(.v3-preserve-color) {
+  background: #e2e8f0 !important;
+  color: #334155 !important;
 }
 
 .light section[aria-label="Daftar barang yang perlu dibeli"] article > button:first-child {
@@ -170,14 +187,22 @@
 }
 
 .dark section[aria-label="Daftar barang yang perlu dibeli"] article h2,
-.dark section[aria-label="Daftar barang yang perlu dibeli"] article strong {
+.dark section[aria-label="Daftar barang yang perlu dibeli"] article strong:not(.shopping-suggested-qty) {
   color: #f8fafc !important;
 }
 
-.dark section[aria-label="Daftar barang yang perlu dibeli"] article p,
-.dark section[aria-label="Daftar barang yang perlu dibeli"] article p *,
+.dark section[aria-label="Daftar barang yang perlu dibeli"] article strong.shopping-suggested-qty {
+  color: #6ee7b7 !important;
+}
+
+.dark section[aria-label="Daftar barang yang perlu dibeli"] article p:not(.text-blue-500),
+.dark section[aria-label="Daftar barang yang perlu dibeli"] article p:not(.text-blue-500) *,
 .dark section[aria-label="Daftar barang yang perlu dibeli"] article > div > div:last-child > span {
   color: #cbd5e1 !important;
+}
+
+.dark section[aria-label="Daftar barang yang perlu dibeli"] article p.text-blue-500 {
+  color: #93c5fd !important;
 }
 
 .dark section[aria-label="Daftar barang yang perlu dibeli"] article > button:first-child {

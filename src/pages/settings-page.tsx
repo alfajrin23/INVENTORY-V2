@@ -476,10 +476,10 @@ export function SettingsPage() {
             </div>
             <DialogTitle className="text-white">Tentang ABElektronik Inventory V3</DialogTitle>
             <DialogDescription className="text-white/62">
-              ABElektronik Inventory V3.1 menghadirkan antarmuka mobile rasa aplikasi native dengan Smart Search Spotlight
-              toleran typo, Tambah Stok Cepat, gestur geser antar menu &amp; Pull-to-Refresh, 12 simbol kategori
-              sparepart, Harga Modal opsional &amp; analitik profit pribadi, rekap transfer QRIS bulanan, scanner +
-              senter, serta auto-update tanpa uninstall.
+              ABElektronik Inventory V3.2 menghadirkan tampilan baru Laporan Pendapatan (Harian, Mingguan, Bulanan,
+              Tahunan), filter &amp; visualisasi mingguan sesuai kalender asli, algoritma rekomendasi Belanja cerdas
+              berbasis database, Smart Search Spotlight, Tambah Stok Cepat, Harga Modal opsional &amp; analitik profit
+              pribadi, rekap QRIS bulanan, scanner + senter, serta auto-update tanpa uninstall.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2 rounded-2xl border border-white/10 bg-white/[0.06] p-4 text-sm">

@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { getCalendarWeekIndexForDay, getCalendarWeeksOfMonth } from '../../src/lib/format'
+import { buildRestockRecommendations } from '../../src/lib/restock'
 
 test('V3 optional harga modal stays strictly private — never shown in cart, receipt preview, PDF, or print', async ({ page }) => {
   const errors: string[] = []
@@ -145,17 +147,17 @@ test('V3.1 Smart Search Spotlight, Quick Stock Add, Modern Action Sheet, and Red
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({
-      version: '3.2.0',
-      title: 'ABElektronik Inventory 3.2.0',
+      version: '3.3.0',
+      title: 'ABElektronik Inventory 3.3.0',
       body: '- Pembaruan otomatis saat buka APK.',
-      apkUrl: 'https://github.com/alfajrin23/INVENTORY-V2/releases/download/v3.2.0/ABElektronik-Inventory.apk',
-      releaseUrl: 'https://github.com/alfajrin23/INVENTORY-V2/releases/tag/v3.2.0',
-      publishedAt: '2026-12-30T02:00:00Z',
+      apkUrl: 'https://github.com/alfajrin23/INVENTORY-V2/releases/download/v3.3.0/ABElektronik-Inventory.apk',
+      releaseUrl: 'https://github.com/alfajrin23/INVENTORY-V2/releases/tag/v3.3.0',
+      publishedAt: '2026-12-31T02:00:00Z',
     }),
   }))
   await page.addInitScript(() => {
     localStorage.setItem('ab:last-update-check-at', String(Date.now() - 60_000))
-    localStorage.setItem('ab:last-seen-release-notes-version:v1', '3.1.0')
+    localStorage.setItem('ab:last-seen-release-notes-version:v1', '3.2.0')
     sessionStorage.removeItem('ab:session-update-dismissed-version')
     const fakeWindow = window as typeof window & { androidBridge: object; Capacitor: object }
     fakeWindow.androidBridge = {}
@@ -189,7 +191,7 @@ test('V3.1 Smart Search Spotlight, Quick Stock Add, Modern Action Sheet, and Red
         },
       ],
       nativePromise: (plugin: string, method: string) => {
-        if (plugin === 'ABAppUpdate' && method === 'getAppInfo') return Promise.resolve({ versionName: '3.1.0', versionCode: 31 })
+        if (plugin === 'ABAppUpdate' && method === 'getAppInfo') return Promise.resolve({ versionName: '3.2.0', versionCode: 32 })
         if (plugin === 'ABAppUpdate' && method === 'canInstallPackages') return Promise.resolve({ granted: true })
         if (method === 'checkPermissions' || method === 'requestPermissions') return Promise.resolve({ display: 'granted' })
         if (method === 'areEnabled') return Promise.resolve({ value: true })
@@ -202,7 +204,101 @@ test('V3.1 Smart Search Spotlight, Quick Stock Add, Modern Action Sheet, and Red
   })
   await page.goto('/')
   await expect(page.getByRole('dialog')).toContainText('Update aplikasi tersedia')
-  await expect(page.getByRole('dialog')).toContainText('versi 3.2.0')
+  await expect(page.getByRole('dialog')).toContainText('versi 3.3.0')
+
+  expect(errors).toEqual([])
+})
+
+test('V3.2 calendar weeks follow real Sun–Sat wall calendar across months (Dec 2026 = 5 weeks: 1–5 to 27–31)', () => {
+  const dec2026 = getCalendarWeeksOfMonth(2026, 11)
+  expect(dec2026.map(w => w.rangeLabel)).toEqual(['1–5', '6–12', '13–19', '20–26', '27–31'])
+  expect(getCalendarWeekIndexForDay(2026, 11, 1)).toBe(0)
+  expect(getCalendarWeekIndexForDay(2026, 11, 5)).toBe(0)
+  expect(getCalendarWeekIndexForDay(2026, 11, 6)).toBe(1)
+  expect(getCalendarWeekIndexForDay(2026, 11, 12)).toBe(1)
+  expect(getCalendarWeekIndexForDay(2026, 11, 27)).toBe(4)
+  expect(getCalendarWeekIndexForDay(2026, 11, 31)).toBe(4)
+
+  const feb2026 = getCalendarWeeksOfMonth(2026, 1)
+  expect(feb2026.map(w => w.rangeLabel)).toEqual(['1–7', '8–14', '15–21', '22–28'])
+
+  const aug2026 = getCalendarWeeksOfMonth(2026, 7)
+  expect(aug2026.map(w => w.rangeLabel)).toEqual(['1', '2–8', '9–15', '16–22', '23–29', '30–31'])
+})
+
+test('V3.2 smart restock prioritizes best-selling low/empty items ahead of stagnant zero-sale items', () => {
+  const now = new Date('2026-12-31T08:00:00Z').getTime()
+  const dayAgo = (d: number) => new Date(now - d * 24 * 60 * 60 * 1000).toISOString()
+  const products = [
+    { id: 'dead-0', storeId: 's1', namaBarang: 'IC Mati Lama', brand: 'Generic', harga: 15000, stok: 0, barcode: 'D0', createdAt: dayAgo(90) },
+    { id: 'hot-low', storeId: 's1', namaBarang: 'Kapasitor 4uF Laris', brand: 'San-Ei', harga: 12000, stok: 3, barcode: 'H1', createdAt: dayAgo(90) },
+    { id: 'hot-empty', storeId: 's1', namaBarang: 'Saklar Kipas Terlaris', brand: 'Miyako', harga: 10000, stok: 0, barcode: 'H0', createdAt: dayAgo(90) },
+    { id: 'fast-8', storeId: 's1', namaBarang: 'Kabel Power Fast', brand: 'Eterna', harga: 18000, stok: 8, barcode: 'F8', createdAt: dayAgo(90) },
+  ]
+  const history = [
+    // Saklar Kipas Terlaris: 5x bought, 18 units
+    ...[1, 2, 4, 6, 8].map((d, idx) => ({ id: `h0-${idx}`, storeId: 's1', productId: 'hot-empty', barcode: 'H0', tanggal: dayAgo(d), namaBarang: 'Saklar Kipas Terlaris', brand: 'Miyako', kategori: 'keluar' as const, jumlah: 4, harga: 10000 })),
+    // Kapasitor 4uF Laris: 4x bought, 12 units
+    ...[1, 3, 5, 7].map((d, idx) => ({ id: `h1-${idx}`, storeId: 's1', productId: 'hot-low', barcode: 'H1', tanggal: dayAgo(d), namaBarang: 'Kapasitor 4uF Laris', brand: 'San-Ei', kategori: 'keluar' as const, jumlah: 3, harga: 12000 })),
+    // Kabel Power Fast: 5x bought, 20 units (stok 8 -> ~3 days left!)
+    ...[1, 2, 3, 5, 6].map((d, idx) => ({ id: `f8-${idx}`, storeId: 's1', productId: 'fast-8', barcode: 'F8', tanggal: dayAgo(d), namaBarang: 'Kabel Power Fast', brand: 'Eterna', kategori: 'keluar' as const, jumlah: 4, harga: 18000 })),
+  ]
+
+  const ranked = buildRestockRecommendations(products, history, 's1', now)
+  expect(ranked[0].id).toBe('hot-empty')
+  expect(ranked[ranked.length - 1].id).toBe('dead-0')
+  expect(ranked.map(r => r.id).slice(1, 3).sort()).toEqual(['fast-8', 'hot-low'])
+  expect(ranked[0].txCount30).toBe(5)
+  expect(ranked[0].priorityScore).toBeGreaterThan(ranked[3].priorityScore)
+  expect(ranked.find(r => r.id === 'fast-8')?.status).toBe('laris')
+})
+
+test('V3.2 Revenue UI 4 filters, 5-week December 2026 calendar charts, and Smart Shopping Page work cleanly', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', err => errors.push(err.message))
+  await page.clock.setFixedTime(new Date('2026-12-31T05:00:00Z'))
+  await page.setViewportSize({ width: 390, height: 844 })
+
+  // 1. Revenue Weekly defaults to Minggu ke-5 (27–31) in Dec 2026 and shows all 5 calendar weeks
+  await page.goto('/pendapatanmingguan.html')
+  await expect(page.getByRole('tab', { name: 'Mingguan' })).toHaveAttribute('data-state', 'active')
+  const weeklyChart = page.getByRole('group', { name: 'Grafik pendapatan mingguan sesuai kalender' })
+  await expect(weeklyChart).toBeVisible()
+  for (const range of ['1–5', '6–12', '13–19', '20–26', '27–31']) {
+    await expect(weeklyChart).toContainText(range)
+  }
+  await expect(page.getByRole('heading', { name: /Minggu ke-5/ })).toBeVisible()
+
+  // Tap Mg 1 bar -> switches directly to Minggu ke-1 (1–5)
+  await weeklyChart.getByRole('button', { name: /Minggu ke-1 tanggal 1–5/ }).click()
+  await expect(page.getByRole('heading', { name: /Minggu ke-1/ })).toBeVisible()
+
+  // 2. Revenue Monthly also displays the same 5 calendar weeks for December 2026
+  await page.getByRole('tab', { name: 'Bulanan' }).click()
+  const monthlyChart = page.getByRole('group', { name: 'Grafik mingguan laporan bulanan' })
+  await expect(monthlyChart).toBeVisible()
+  for (const range of ['1–5', '6–12', '13–19', '20–26', '27–31']) {
+    await expect(monthlyChart).toContainText(range)
+  }
+
+  // 3. Switch to Tahunan & Harian and verify no horizontal overflow even at 320px
+  await page.getByRole('tab', { name: 'Tahunan' }).click()
+  await expect(page.getByRole('group', { name: 'Grafik pendapatan 12 bulan' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Harian' }).click()
+  await expect(page.getByRole('group', { name: 'Grafik pendapatan per waktu' })).toBeVisible()
+
+  await page.setViewportSize({ width: 320, height: 800 })
+  for (const route of ['/pendapatanharian.html', '/pendapatanmingguan.html', '/pendapatanbulanan.html', '/laporanpendapatan.html', '/belanja.html']) {
+    await page.goto(route)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
+  }
+
+  // 4. Smart Shopping page shows priority score, frequency, quick filter, and preset qty chips
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/belanja.html')
+  await expect(page.getByRole('button', { name: 'Hanya yang pernah laku (90 hr)' })).toBeVisible()
+  await expect(page.locator('section[aria-label="Daftar barang yang perlu dibeli"] article').first()).toContainText(/Skor \d+/)
+  await expect(page.locator('section[aria-label="Daftar barang yang perlu dibeli"] article').first()).toContainText(/#1/)
 
   expect(errors).toEqual([])
 })

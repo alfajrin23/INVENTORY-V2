@@ -799,6 +799,10 @@ html.light main [data-glass-panel] {
 html.light main [class*="text-white"]:not(.v3-preserve-color):not(.revenue-hero *):not(.qris-hero-card *):not(.product-category-badge):not(.v3-btn-primary) {
   color: #0f172a;
 }
+html.light main [role="tab"][data-state="active"],
+html.light main [role="tab"][data-state="active"] * {
+  color: #ffffff !important;
+}
 html.light main [class*="text-white/5"]:not(.v3-preserve-color):not(.revenue-hero *):not(.qris-hero-card *),
 html.light main [class*="text-white/6"]:not(.v3-preserve-color):not(.revenue-hero *):not(.qris-hero-card *),
 html.light main [class*="text-white/4"]:not(.v3-preserve-color):not(.revenue-hero *):not(.qris-hero-card *) {

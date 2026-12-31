@@ -284,7 +284,7 @@ export function ProfileSettingsPage() {
       {/* Main 2-Column Responsive Layout */}
       <section className="grid gap-5 xl:grid-cols-[0.9fr_1.1fr]">
         {/* Left Column: V3 Electric Blue Store Hero + Quick Info Card */}
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <section
             aria-label="Profil toko aktif"
             className="revenue-hero relative overflow-hidden"
@@ -408,7 +408,7 @@ export function ProfileSettingsPage() {
         {/* Right Column: Modern Branch List */}
         <section
           aria-label="Daftar toko dan cabang"
-          className="rounded-[22px] border border-[var(--mobile-border)] bg-[var(--mobile-surface)] p-4 shadow-sm sm:p-5"
+          className="min-w-0 rounded-[22px] border border-[var(--mobile-border)] bg-[var(--mobile-surface)] p-4 shadow-sm sm:p-5"
         >
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -442,8 +442,8 @@ export function ProfileSettingsPage() {
                       : 'border-[var(--mobile-border)] bg-[var(--mobile-elevated)] hover:border-blue-400/40',
                   )}
                 >
-                  <div className="flex items-start gap-3">
-                    <Avatar className={cn('size-12 shrink-0 rounded-xl border', active ? 'border-blue-500/40' : 'border-[var(--mobile-border)]')}>
+                  <div className="flex flex-wrap items-start gap-2.5 sm:flex-nowrap sm:gap-3">
+                    <Avatar className={cn('size-11 shrink-0 rounded-xl border sm:size-12', active ? 'border-blue-500/40' : 'border-[var(--mobile-border)]')}>
                       <AvatarImage src={store.photo} />
                       <AvatarFallback className={cn('rounded-xl font-bold', active ? 'bg-blue-600 text-white' : 'bg-blue-500/12 text-blue-600 dark:text-blue-300')}>
                         <Store className="size-5" />
@@ -470,7 +470,7 @@ export function ProfileSettingsPage() {
                     </button>
 
                     {canManageStores ? (
-                      <div className="flex shrink-0 items-center gap-1.5">
+                      <div className="ml-auto flex shrink-0 items-center gap-1.5">
                         <Button
                           type="button"
                           variant="outline"

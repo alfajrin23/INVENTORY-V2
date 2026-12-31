@@ -1,6 +1,13 @@
 import {
   ArrowLeft,
+  ArrowUpRight,
+  BarChart3,
+  Calendar,
   CalendarDays,
+  CalendarRange,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
   FileText,
   Lock,
   PackageCheck,
@@ -8,12 +15,13 @@ import {
   PackagePlus,
   RefreshCcw,
   Search,
+  TrendingDown,
   TrendingUp,
   X,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useMemo, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { EmptyState, ErrorState, TableSkeleton } from '@/components/shared/data-state'
 import { GlassPanel } from '@/components/shared/glass-panel'
@@ -28,26 +36,33 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useInventory } from '@/hooks/use-inventory'
 import {
+  getAnnualMonthlyRevenueSeries,
+  getDailyTimeBlockSeries,
+  getMonthlyWeeklyRevenueSeries,
   getPaymentSplit,
   getProfitSummary,
   getRevenueRowsByRange,
   getStockHealthSummary,
   getStockValue,
   getTotalRevenue,
+  getWeekDailyRevenueSeries,
   isQrisHistoryItem,
 } from '@/lib/analytics'
 import {
+  dateLabel,
   dateTimeLabel,
   endOfDay,
   endOfMonth,
   formatCurrency,
   formatNumber,
-  getWeekRange,
+  getCalendarWeekForDate,
+  getCalendarWeeksOfMonth,
   indonesiaMonths,
   isWithinDateRange,
   startOfDay,
   startOfMonth,
   toInputDate,
+  trendFromValues,
 } from '@/lib/format'
 import { routes } from '@/lib/navigation'
 import { downloadMovementPdf, downloadRevenuePdf, downloadStockPdf } from '@/lib/pdf'
@@ -96,13 +111,35 @@ function RevenueTabs() {
     tahunan: routes.revenueYear,
   } as Record<string, string>
 
+  const activeValue = valueByPath[location.pathname] ?? 'tahunan'
+
+  const items = [
+    { value: 'harian', label: 'Harian', icon: Calendar },
+    { value: 'mingguan', label: 'Mingguan', icon: CalendarRange },
+    { value: 'bulanan', label: 'Bulanan', icon: CalendarDays },
+    { value: 'tahunan', label: 'Tahunan', icon: BarChart3 },
+  ] as const
+
   return (
-    <Tabs value={valueByPath[location.pathname] ?? 'tahunan'} onValueChange={(value) => navigate(pathByValue[value])}>
-      <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-2xl border border-[var(--mobile-border)] bg-[var(--mobile-surface)] p-1.5 shadow-sm sm:w-fit sm:grid-cols-4">
-        <TabsTrigger value="harian" className="min-h-11 rounded-xl text-xs font-bold data-[state=active]:bg-blue-600 data-[state=active]:text-white">Harian</TabsTrigger>
-        <TabsTrigger value="mingguan" className="min-h-11 rounded-xl text-xs font-bold data-[state=active]:bg-blue-600 data-[state=active]:text-white">Mingguan</TabsTrigger>
-        <TabsTrigger value="bulanan" className="min-h-11 rounded-xl text-xs font-bold data-[state=active]:bg-blue-600 data-[state=active]:text-white">Bulanan</TabsTrigger>
-        <TabsTrigger value="tahunan" className="min-h-11 rounded-xl text-xs font-bold data-[state=active]:bg-blue-600 data-[state=active]:text-white">Tahunan</TabsTrigger>
+    <Tabs value={activeValue} onValueChange={(value) => navigate(pathByValue[value])} className="w-full lg:w-auto">
+      <TabsList
+        aria-label="Filter periode pendapatan"
+        className="grid h-auto w-full grid-cols-2 gap-1.5 rounded-[20px] border border-[var(--mobile-border)] bg-[var(--mobile-surface)] p-1.5 shadow-[0_4px_16px_rgba(15,23,42,0.06)] dark:border-white/12 dark:bg-[#131c31]/92 sm:grid-cols-4 lg:min-w-[440px]"
+      >
+        {items.map(({ value, label, icon: Icon }) => (
+          <TabsTrigger
+            key={value}
+            value={value}
+            className={cn(
+              'min-h-12 gap-1.5 rounded-[14px] border border-transparent px-3 py-2 text-xs font-bold transition-all sm:text-[13px]',
+              'text-slate-600 hover:bg-slate-100/90 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.06] dark:hover:text-white',
+              'data-[state=active]:border-blue-500/40 data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#1d5eff] data-[state=active]:to-[#2563eb] data-[state=active]:text-white data-[state=active]:shadow-[0_6px_16px_rgba(29,94,255,0.3)]',
+            )}
+          >
+            <Icon aria-hidden="true" className="size-4 shrink-0" />
+            <span>{label}</span>
+          </TabsTrigger>
+        ))}
       </TabsList>
     </Tabs>
   )
@@ -136,12 +173,18 @@ function MovementReport({ category }: { category: TransactionCategory }) {
     return { totalUnits, totalValue, count: rows.length }
   }, [rows])
 
-  const applyPreset = (preset: 'today' | '7d' | 'month') => {
+  const applyPreset = (preset: 'today' | 'week' | '7d' | 'month') => {
     const now = new Date()
     if (preset === 'today') {
       const t = toInputDate(now)
       setStartDate(t)
       setEndDate(t)
+      return
+    }
+    if (preset === 'week') {
+      const currentWeek = getCalendarWeekForDate(now)
+      setStartDate(toInputDate(currentWeek.start))
+      setEndDate(toInputDate(currentWeek.end))
       return
     }
     if (preset === '7d') {
@@ -220,6 +263,13 @@ function MovementReport({ category }: { category: TransactionCategory }) {
             )}
           >
             Hari Ini
+          </button>
+          <button
+            type="button"
+            onClick={() => applyPreset('week')}
+            className="scroll-snap-item shrink-0 rounded-full border border-[var(--mobile-border)] bg-[var(--mobile-elevated)] px-3.5 py-1.5 text-xs font-bold text-[var(--mobile-text)] transition hover:border-blue-500"
+          >
+            Minggu Ini
           </button>
           <button
             type="button"
@@ -630,19 +680,44 @@ function StockTable({ products }: { products: Product[] }) {
   )
 }
 
+function parseOptionalInt(value: string | null) {
+  if (value === null || value.trim() === '') return null
+  const parsed = Number(value)
+  return Number.isInteger(parsed) ? parsed : null
+}
+
+function shiftInputDate(value: string, deltaDays: number) {
+  const [year, month, day] = value.split('-').map(Number)
+  const date = new Date(year, month - 1, day + deltaDays)
+  return toInputDate(date)
+}
+
 export function RevenueAnnualPage() {
   const { history, loading, error, refresh } = useInventory()
+  const navigate = useNavigate()
   const currentYear = new Date().getFullYear()
   const [year, setYear] = useState(String(currentYear))
+  const [selectedMonthIdx, setSelectedMonthIdx] = useState<number | null>(null)
   const numericYear = Number(year)
   const rangeStart = useMemo(() => new Date(numericYear, 0, 1, 0, 0, 0, 0), [numericYear])
   const rangeEnd = useMemo(() => new Date(numericYear, 11, 31, 23, 59, 59, 999), [numericYear])
+  const prevStart = useMemo(() => new Date(numericYear - 1, 0, 1, 0, 0, 0, 0), [numericYear])
+  const prevEnd = useMemo(() => new Date(numericYear - 1, 11, 31, 23, 59, 59, 999), [numericYear])
   const rows = useMemo(() => getRevenueRowsByRange(history, rangeStart, rangeEnd), [history, rangeEnd, rangeStart])
+  const prevTotal = useMemo(
+    () => getTotalRevenue(getRevenueRowsByRange(history, prevStart, prevEnd)),
+    [history, prevEnd, prevStart],
+  )
   const total = getTotalRevenue(rows)
+  const monthlySeries = useMemo(() => getAnnualMonthlyRevenueSeries(history, numericYear), [history, numericYear])
+  const maxMonthRevenue = Math.max(...monthlySeries.map(item => item.revenue), 1)
+  const activeMonthPoint = selectedMonthIdx !== null ? monthlySeries[selectedMonthIdx] : null
 
   return (
     <RevenueReportShell
       title={`Laporan Pendapatan Tahunan ${year}`}
+      periodLabel={`Januari – Desember ${year}`}
+      comparison={{ previousTotal: prevTotal, label: String(numericYear - 1) }}
       rangeStart={rangeStart}
       rangeEnd={rangeEnd}
       loading={loading}
@@ -650,89 +725,96 @@ export function RevenueAnnualPage() {
       onRetry={refresh}
       rows={rows}
       total={total}
-      controls={
-        <Select value={year} onValueChange={setYear}>
-          <SelectTrigger className="h-11 border-white/12 bg-white/[0.07] text-white">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {[currentYear, currentYear - 1, currentYear - 2].map((item) => (
-              <SelectItem key={item} value={String(item)}>
-                {item}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      periodChart={
+        <GlassPanel glow="none" className="p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="size-4 text-blue-500" />
+              <div>
+                <h2 className="text-sm font-bold text-white">Visualisasi Pendapatan 12 Bulan ({year})</h2>
+                <p className="text-[11px] text-white/55">Ketuk bulan untuk melihat detail omzet</p>
+              </div>
+            </div>
+            {activeMonthPoint && (
+              <button
+                type="button"
+                onClick={() => navigate(`${routes.revenueMonth}?year=${numericYear}&month=${activeMonthPoint.monthIndex}`)}
+                className="inline-flex min-h-9 items-center gap-1 rounded-xl bg-blue-500/14 px-2.5 py-1 text-xs font-bold text-blue-600 transition hover:bg-blue-500/22 dark:text-blue-300"
+              >
+                Buka {activeMonthPoint.shortLabel} <ArrowUpRight className="size-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div
+            className="mt-4 grid grid-cols-6 gap-1.5 sm:grid-cols-12 sm:gap-2"
+            role="group"
+            aria-label="Grafik pendapatan 12 bulan"
+            data-no-page-swipe="true"
+          >
+            {monthlySeries.map((point, index) => {
+              const heightPct = point.revenue > 0 ? Math.max(14, Math.round((point.revenue / maxMonthRevenue) * 100)) : 6
+              const active = selectedMonthIdx === index
+              return (
+                <button
+                  key={point.monthIndex}
+                  type="button"
+                  aria-pressed={active}
+                  aria-label={`${point.label} ${year}: ${formatCurrency(point.revenue)}`}
+                  onClick={() => setSelectedMonthIdx(active ? null : index)}
+                  className={cn(
+                    'flex min-w-0 flex-col items-center gap-1 rounded-xl border px-1 py-2 transition',
+                    active
+                      ? 'border-blue-500 bg-blue-500/14 shadow-sm'
+                      : 'border-white/10 bg-white/[0.04] hover:border-blue-400/40',
+                  )}
+                >
+                  <div className="flex h-16 w-full items-end justify-center px-1">
+                    <span
+                      className={cn(
+                        'block w-full rounded-t-md transition-all',
+                        active
+                          ? 'bg-gradient-to-t from-blue-600 to-cyan-400'
+                          : point.revenue > 0
+                            ? 'bg-gradient-to-t from-blue-600/85 to-sky-400/85'
+                            : 'bg-slate-400/28',
+                      )}
+                      style={{ height: `${heightPct}%` }}
+                    />
+                  </div>
+                  <span className="truncate text-[10px] font-bold sm:text-[11px]">{point.shortLabel}</span>
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-xs">
+            {activeMonthPoint ? (
+              <>
+                <span className="opacity-80">
+                  {activeMonthPoint.label} {year} · {formatNumber(activeMonthPoint.transactions)} trx · {formatNumber(activeMonthPoint.units)} unit
+                </span>
+                <strong className="font-mono text-sm font-bold">{formatCurrency(activeMonthPoint.revenue)}</strong>
+              </>
+            ) : (
+              <span className="opacity-70">
+                Total tahun {year}: {formatNumber(rows.length)} transaksi dari {monthlySeries.filter(m => m.revenue > 0).length} bulan aktif
+              </span>
+            )}
+          </div>
+        </GlassPanel>
       }
-    />
-  )
-}
-
-export function RevenueDailyPage() {
-  const { history, loading, error, refresh } = useInventory()
-  const [date, setDate] = useState(toInputDate(new Date()))
-  const rangeStart = useMemo(() => startOfDay(inputDateToRange(date, 'start')), [date])
-  const rangeEnd = useMemo(() => endOfDay(inputDateToRange(date, 'start')), [date])
-  const rows = useMemo(() => getRevenueRowsByRange(history, rangeStart, rangeEnd), [history, rangeEnd, rangeStart])
-  const total = getTotalRevenue(rows)
-
-  return (
-    <RevenueReportShell
-      title={`Laporan Pendapatan Harian (${date})`}
-      rangeStart={rangeStart}
-      rangeEnd={rangeEnd}
-      loading={loading}
-      error={error}
-      onRetry={refresh}
-      rows={rows}
-      total={total}
-      controls={<DateField id="revenue-date" label="Tanggal" value={date} onChange={setDate} />}
-    />
-  )
-}
-
-export function RevenueWeeklyPage() {
-  const { history, loading, error, refresh } = useInventory()
-  const now = new Date()
-  const [month, setMonth] = useState(String(now.getMonth()))
-  const [week, setWeek] = useState(String(Math.min(Math.ceil(now.getDate() / 7), 4)))
-  const year = now.getFullYear()
-  const range = useMemo(() => getWeekRange(year, Number(month), Number(week)), [month, week, year])
-  const rows = useMemo(() => getRevenueRowsByRange(history, range.start, range.end), [history, range.end, range.start])
-  const total = getTotalRevenue(rows)
-
-  return (
-    <RevenueReportShell
-      title={`Laporan Pendapatan Mingguan (${indonesiaMonths[Number(month)]}, Minggu ke-${week})`}
-      rangeStart={range.start}
-      rangeEnd={range.end}
-      loading={loading}
-      error={error}
-      onRetry={refresh}
-      rows={rows}
-      total={total}
       controls={
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Select value={month} onValueChange={setMonth}>
-            <SelectTrigger className="h-11 border-white/12 bg-white/[0.07] text-white">
+        <div className="space-y-1.5">
+          <Label className="text-xs font-semibold text-white/70">Pilih Tahun</Label>
+          <Select value={year} onValueChange={(value) => { setYear(value); setSelectedMonthIdx(null) }}>
+            <SelectTrigger aria-label="Pilih tahun" className="h-11 w-full border-white/12 bg-white/[0.07] text-white">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {indonesiaMonths.map((name, index) => (
-                <SelectItem key={name} value={String(index)}>
-                  {name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={week} onValueChange={setWeek}>
-            <SelectTrigger className="h-11 border-white/12 bg-white/[0.07] text-white">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {[1, 2, 3, 4].map((item) => (
+              {[currentYear, currentYear - 1, currentYear - 2].map((item) => (
                 <SelectItem key={item} value={String(item)}>
-                  Minggu ke-{item}
+                  {item}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -743,19 +825,29 @@ export function RevenueWeeklyPage() {
   )
 }
 
-export function RevenueMonthlyPage() {
+export function RevenueDailyPage() {
   const { history, loading, error, refresh } = useInventory()
-  const now = new Date()
-  const [month, setMonth] = useState(String(now.getMonth()))
-  const year = now.getFullYear()
-  const rangeStart = useMemo(() => startOfMonth(year, Number(month)), [month, year])
-  const rangeEnd = useMemo(() => endOfMonth(year, Number(month)), [month, year])
+  const todayStr = toInputDate(new Date())
+  const [date, setDate] = useState(todayStr)
+  const selectedDateObj = useMemo(() => inputDateToRange(date, 'start'), [date])
+  const rangeStart = useMemo(() => startOfDay(selectedDateObj), [selectedDateObj])
+  const rangeEnd = useMemo(() => endOfDay(selectedDateObj), [selectedDateObj])
+  const prevDateObj = useMemo(() => inputDateToRange(shiftInputDate(date, -1), 'start'), [date])
+  const prevTotal = useMemo(
+    () => getTotalRevenue(getRevenueRowsByRange(history, startOfDay(prevDateObj), endOfDay(prevDateObj))),
+    [history, prevDateObj],
+  )
   const rows = useMemo(() => getRevenueRowsByRange(history, rangeStart, rangeEnd), [history, rangeEnd, rangeStart])
   const total = getTotalRevenue(rows)
+  const timeBlocks = useMemo(() => getDailyTimeBlockSeries(history, selectedDateObj), [history, selectedDateObj])
+  const maxBlockRevenue = Math.max(...timeBlocks.map(block => block.revenue), 1)
+  const currentCalendarWeek = useMemo(() => getCalendarWeekForDate(selectedDateObj), [selectedDateObj])
 
   return (
     <RevenueReportShell
-      title={`Laporan Pendapatan Bulanan ${indonesiaMonths[Number(month)]}`}
+      title={`Laporan Pendapatan Harian (${date})`}
+      periodLabel={`${dateLabel(selectedDateObj)} · ${currentCalendarWeek.label} (tgl ${currentCalendarWeek.rangeLabel})`}
+      comparison={{ previousTotal: prevTotal, label: 'kemarin' }}
       rangeStart={rangeStart}
       rangeEnd={rangeEnd}
       loading={loading}
@@ -763,19 +855,503 @@ export function RevenueMonthlyPage() {
       onRetry={refresh}
       rows={rows}
       total={total}
+      periodChart={
+        <GlassPanel glow="none" className="p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Clock3 className="size-4 text-blue-500" />
+              <div>
+                <h2 className="text-sm font-bold text-white">Distribusi Penjualan per Waktu</h2>
+                <p className="text-[11px] text-white/55">{dateLabel(selectedDateObj)} · Pagi hingga Malam</p>
+              </div>
+            </div>
+            <span className="rounded-full bg-blue-500/12 px-2.5 py-0.5 text-[11px] font-bold text-blue-600 dark:text-blue-300">
+              {formatNumber(rows.length)} trx
+            </span>
+          </div>
+
+          <div className="mt-3.5 grid grid-cols-4 gap-2" role="group" aria-label="Grafik pendapatan per waktu">
+            {timeBlocks.map(block => {
+              const heightPct = block.revenue > 0 ? Math.max(16, Math.round((block.revenue / maxBlockRevenue) * 100)) : 8
+              return (
+                <div
+                  key={block.key}
+                  className="flex min-w-0 flex-col items-center gap-1 rounded-xl border border-white/10 bg-white/[0.04] px-1.5 py-2.5"
+                >
+                  <div className="flex h-16 w-full items-end justify-center px-2">
+                    <span
+                      className={cn(
+                        'block w-full rounded-t-lg transition-all',
+                        block.revenue > 0 ? 'bg-gradient-to-t from-blue-600 to-sky-400' : 'bg-slate-400/28',
+                      )}
+                      style={{ height: `${heightPct}%` }}
+                    />
+                  </div>
+                  <span className="text-xs font-bold">{block.label}</span>
+                  <span className="font-mono text-[10px] opacity-65">{block.range}</span>
+                  <span className="truncate font-mono text-[10px] font-semibold text-blue-600 dark:text-blue-300">
+                    {block.transactions > 0 ? `${block.transactions} trx` : '—'}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        </GlassPanel>
+      }
       controls={
-        <Select value={month} onValueChange={setMonth}>
-          <SelectTrigger className="h-11 border-white/12 bg-white/[0.07] text-white">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {indonesiaMonths.map((name, index) => (
-              <SelectItem key={name} value={String(index)}>
-                {name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="revenue-date" className="text-xs font-semibold text-white/70">Tanggal</Label>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-label="Hari sebelumnya"
+                onClick={() => setDate(current => shiftInputDate(current, -1))}
+                className="flex size-9 min-h-9 min-w-9 items-center justify-center rounded-xl border border-[var(--mobile-border)] bg-[var(--mobile-elevated)] text-[var(--mobile-text)] transition hover:border-blue-500"
+              >
+                <ChevronLeft className="size-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setDate(todayStr)}
+                disabled={date === todayStr}
+                className="min-h-9 rounded-xl border border-[var(--mobile-border)] bg-[var(--mobile-elevated)] px-2.5 text-xs font-bold text-[var(--mobile-text)] transition hover:border-blue-500 disabled:opacity-45"
+              >
+                Hari Ini
+              </button>
+              <button
+                type="button"
+                aria-label="Hari berikutnya"
+                onClick={() => setDate(current => shiftInputDate(current, 1))}
+                className="flex size-9 min-h-9 min-w-9 items-center justify-center rounded-xl border border-[var(--mobile-border)] bg-[var(--mobile-elevated)] text-[var(--mobile-text)] transition hover:border-blue-500"
+              >
+                <ChevronRight className="size-4" />
+              </button>
+            </div>
+          </div>
+          <div className="relative">
+            <CalendarDays className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-white/42" />
+            <Input
+              id="revenue-date"
+              type="date"
+              value={date}
+              onChange={(event) => setDate(event.target.value)}
+              className="h-11 border-white/12 bg-white/[0.07] pl-10 text-white"
+            />
+          </div>
+        </div>
+      }
+    />
+  )
+}
+
+export function RevenueWeeklyPage() {
+  const { history, loading, error, refresh } = useInventory()
+  const [searchParams] = useSearchParams()
+  const now = new Date()
+  const currentYear = now.getFullYear()
+  const defaultWeek = getCalendarWeekForDate(now)
+
+  const initialYear = (() => {
+    const parsed = parseOptionalInt(searchParams.get('year'))
+    return parsed !== null && parsed >= 2020 && parsed <= currentYear + 1 ? parsed : currentYear
+  })()
+  const initialMonth = (() => {
+    const parsed = parseOptionalInt(searchParams.get('month'))
+    return parsed !== null && parsed >= 0 && parsed <= 11 ? parsed : now.getMonth()
+  })()
+  const initialWeek = (() => {
+    const parsed = parseOptionalInt(searchParams.get('week'))
+    const weeks = getCalendarWeeksOfMonth(initialYear, initialMonth)
+    if (parsed !== null && parsed >= 1 && parsed <= weeks.length) return parsed
+    return initialYear === currentYear && initialMonth === now.getMonth() ? defaultWeek.weekNumber : 1
+  })()
+
+  const [year, setYear] = useState(String(initialYear))
+  const [month, setMonth] = useState(String(initialMonth))
+  const [week, setWeek] = useState(String(initialWeek))
+
+  const numericYear = Number(year)
+  const numericMonth = Number(month)
+  const calendarWeeks = useMemo(() => getCalendarWeeksOfMonth(numericYear, numericMonth), [numericMonth, numericYear])
+  const safeWeekNumber = Math.max(1, Math.min(calendarWeeks.length, Number(week) || 1))
+  const activeBucket = calendarWeeks[safeWeekNumber - 1]
+  const monthName = indonesiaMonths[numericMonth]
+  const monthShort = monthName.slice(0, 3)
+
+  const weeklySeries = useMemo(
+    () => getMonthlyWeeklyRevenueSeries(history, numericYear, numericMonth),
+    [history, numericMonth, numericYear],
+  )
+  const dailySeries = useMemo(
+    () => getWeekDailyRevenueSeries(history, activeBucket),
+    [activeBucket, history],
+  )
+  const maxWeekRevenue = Math.max(...weeklySeries.map(item => item.revenue), 1)
+  const maxDayRevenue = Math.max(...dailySeries.map(item => item.revenue), 1)
+
+  const prevBucket = useMemo(() => {
+    if (safeWeekNumber > 1) return calendarWeeks[safeWeekNumber - 2]
+    const prevMonthWeeks = getCalendarWeeksOfMonth(numericYear, numericMonth - 1)
+    return prevMonthWeeks[prevMonthWeeks.length - 1]
+  }, [calendarWeeks, numericMonth, numericYear, safeWeekNumber])
+
+  const rows = useMemo(
+    () => getRevenueRowsByRange(history, activeBucket.start, activeBucket.end),
+    [activeBucket.end, activeBucket.start, history],
+  )
+  const prevTotal = useMemo(
+    () => getTotalRevenue(getRevenueRowsByRange(history, prevBucket.start, prevBucket.end)),
+    [history, prevBucket.end, prevBucket.start],
+  )
+  const total = getTotalRevenue(rows)
+
+  const handleMonthChange = (nextMonth: string) => {
+    setMonth(nextMonth)
+    const nextWeeks = getCalendarWeeksOfMonth(numericYear, Number(nextMonth))
+    if (safeWeekNumber > nextWeeks.length) setWeek(String(nextWeeks.length))
+  }
+
+  const handleYearChange = (nextYear: string) => {
+    setYear(nextYear)
+    const nextWeeks = getCalendarWeeksOfMonth(Number(nextYear), numericMonth)
+    if (safeWeekNumber > nextWeeks.length) setWeek(String(nextWeeks.length))
+  }
+
+  return (
+    <RevenueReportShell
+      title={`Laporan Pendapatan Mingguan (${monthName}, ${activeBucket.label})`}
+      periodLabel={`${activeBucket.label} · tgl ${activeBucket.rangeLabel} ${monthName} ${numericYear} (${calendarWeeks.length} minggu kalender)`}
+      comparison={{
+        previousTotal: prevTotal,
+        label: safeWeekNumber > 1
+          ? `Mg ${safeWeekNumber - 1}`
+          : `${indonesiaMonths[prevBucket.monthIndex].slice(0, 3)} Mg ${prevBucket.weekNumber}`,
+      }}
+      rangeStart={activeBucket.start}
+      rangeEnd={activeBucket.end}
+      loading={loading}
+      error={error}
+      onRetry={refresh}
+      rows={rows}
+      total={total}
+      periodChart={
+        <GlassPanel glow="none" className="space-y-4 p-3.5 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="size-4 text-blue-500" />
+              <div>
+                <h2 className="text-sm font-bold text-white">Pendapatan per Minggu ({monthName} {numericYear})</h2>
+                <p className="text-[11px] text-white/55">Sesuai kalender · {calendarWeeks.length} minggu (Min–Sab) · ketuk batang untuk pilih minggu</p>
+              </div>
+            </div>
+            <span className="rounded-full bg-blue-500/14 px-2.5 py-0.5 font-mono text-[11px] font-bold text-blue-600 dark:text-blue-300">
+              tgl {activeBucket.rangeLabel} {monthShort}
+            </span>
+          </div>
+
+          <div
+            className="grid gap-1.5 sm:gap-2"
+            style={{ gridTemplateColumns: `repeat(${weeklySeries.length}, minmax(0, 1fr))` }}
+            role="group"
+            aria-label="Grafik pendapatan mingguan sesuai kalender"
+            data-no-page-swipe="true"
+          >
+            {weeklySeries.map(point => {
+              const heightPct = point.revenue > 0 ? Math.max(14, Math.round((point.revenue / maxWeekRevenue) * 100)) : 6
+              const active = point.bucket.weekNumber === safeWeekNumber
+              return (
+                <button
+                  key={`${point.bucket.year}-${point.bucket.monthIndex}-${point.bucket.weekNumber}`}
+                  type="button"
+                  aria-pressed={active}
+                  aria-label={`${point.bucket.label} tanggal ${point.bucket.rangeLabel}: ${formatCurrency(point.revenue)}`}
+                  onClick={() => setWeek(String(point.bucket.weekNumber))}
+                  className={cn(
+                    'flex min-w-0 flex-col items-center gap-1 rounded-xl border px-1 py-2 transition sm:px-2',
+                    active
+                      ? 'border-blue-500 bg-blue-500/14 shadow-sm'
+                      : 'border-white/10 bg-white/[0.04] hover:border-blue-400/40',
+                  )}
+                >
+                  <div className="flex h-20 w-full items-end justify-center px-1 sm:px-2">
+                    <span
+                      className={cn(
+                        'block w-full rounded-t-lg transition-all',
+                        active
+                          ? 'bg-gradient-to-t from-blue-600 to-cyan-400'
+                          : point.revenue > 0
+                            ? 'bg-gradient-to-t from-blue-600/80 to-sky-400/80'
+                            : 'bg-slate-400/28',
+                      )}
+                      style={{ height: `${heightPct}%` }}
+                    />
+                  </div>
+                  <span className="truncate text-[11px] font-bold sm:text-xs">{point.bucket.shortLabel}</span>
+                  <span className="truncate font-mono text-[10px] font-semibold text-blue-500 dark:text-blue-300">{point.bucket.rangeLabel}</span>
+                  <span className="truncate text-[10px] opacity-65">{point.transactions} trx</span>
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="border-t border-white/10 pt-3">
+            <div className="mb-2 flex items-center justify-between text-xs">
+              <span className="font-semibold opacity-80">Rincian harian {activeBucket.label} (tgl {activeBucket.rangeLabel} {monthShort})</span>
+              <strong className="font-mono text-xs font-bold text-blue-600 dark:text-blue-300">{formatCurrency(total)}</strong>
+            </div>
+            <div
+              className="grid gap-1.5"
+              style={{ gridTemplateColumns: `repeat(${dailySeries.length}, minmax(0, 1fr))` }}
+              aria-label="Rincian harian minggu terpilih"
+            >
+              {dailySeries.map(day => {
+                const heightPct = day.revenue > 0 ? Math.max(18, Math.round((day.revenue / maxDayRevenue) * 100)) : 8
+                return (
+                  <div
+                    key={day.dateStr}
+                    className="flex min-w-0 flex-col items-center gap-0.5 rounded-xl border border-white/8 bg-white/[0.03] px-1 py-1.5"
+                  >
+                    <div className="flex h-10 w-full items-end justify-center px-1">
+                      <span
+                        className={cn(
+                          'block w-full rounded-t-md',
+                          day.revenue > 0 ? 'bg-emerald-500' : 'bg-slate-400/25',
+                        )}
+                        style={{ height: `${heightPct}%` }}
+                      />
+                    </div>
+                    <span className="text-[10px] font-semibold opacity-75">{day.weekdayShort}</span>
+                    <span className="font-mono text-[10px] font-bold">{day.day}</span>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </GlassPanel>
+      }
+      controls={
+        <div className="grid gap-2.5 sm:grid-cols-3">
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold text-white/70">Bulan</Label>
+            <Select value={month} onValueChange={handleMonthChange}>
+              <SelectTrigger aria-label="Pilih bulan mingguan" className="h-11 w-full border-white/12 bg-white/[0.07] text-white">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {indonesiaMonths.map((name, index) => (
+                  <SelectItem key={name} value={String(index)}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold text-white/70">Minggu Kalender</Label>
+            <Select value={String(safeWeekNumber)} onValueChange={setWeek}>
+              <SelectTrigger aria-label="Pilih minggu kalender" className="h-11 w-full border-white/12 bg-white/[0.07] text-white">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {calendarWeeks.map(item => (
+                  <SelectItem key={item.weekNumber} value={String(item.weekNumber)}>
+                    {item.label} ({item.rangeLabel} {monthShort})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold text-white/70">Tahun</Label>
+            <Select value={year} onValueChange={handleYearChange}>
+              <SelectTrigger aria-label="Pilih tahun mingguan" className="h-11 w-full border-white/12 bg-white/[0.07] text-white">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {[currentYear, currentYear - 1, currentYear - 2].map(item => (
+                  <SelectItem key={item} value={String(item)}>
+                    {item}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      }
+    />
+  )
+}
+
+export function RevenueMonthlyPage() {
+  const { history, loading, error, refresh } = useInventory()
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const now = new Date()
+  const currentYear = now.getFullYear()
+
+  const initialYear = (() => {
+    const parsed = parseOptionalInt(searchParams.get('year'))
+    return parsed !== null && parsed >= 2020 && parsed <= currentYear + 1 ? parsed : currentYear
+  })()
+  const initialMonth = (() => {
+    const parsed = parseOptionalInt(searchParams.get('month'))
+    return parsed !== null && parsed >= 0 && parsed <= 11 ? parsed : now.getMonth()
+  })()
+
+  const [year, setYear] = useState(String(initialYear))
+  const [month, setMonth] = useState(String(initialMonth))
+  const [selectedWeekIdx, setSelectedWeekIdx] = useState<number | null>(null)
+  const numericYear = Number(year)
+  const numericMonth = Number(month)
+  const rangeStart = useMemo(() => startOfMonth(numericYear, numericMonth), [numericMonth, numericYear])
+  const rangeEnd = useMemo(() => endOfMonth(numericYear, numericMonth), [numericMonth, numericYear])
+  const prevMonthDate = useMemo(() => new Date(numericYear, numericMonth - 1, 1), [numericMonth, numericYear])
+  const prevTotal = useMemo(
+    () => getTotalRevenue(getRevenueRowsByRange(
+      history,
+      startOfMonth(prevMonthDate.getFullYear(), prevMonthDate.getMonth()),
+      endOfMonth(prevMonthDate.getFullYear(), prevMonthDate.getMonth()),
+    )),
+    [history, prevMonthDate],
+  )
+  const rows = useMemo(() => getRevenueRowsByRange(history, rangeStart, rangeEnd), [history, rangeEnd, rangeStart])
+  const total = getTotalRevenue(rows)
+  const monthName = indonesiaMonths[numericMonth]
+  const weeklySeries = useMemo(
+    () => getMonthlyWeeklyRevenueSeries(history, numericYear, numericMonth),
+    [history, numericMonth, numericYear],
+  )
+  const maxWeekRevenue = Math.max(...weeklySeries.map(item => item.revenue), 1)
+  const activeWeekPoint = selectedWeekIdx !== null ? weeklySeries[selectedWeekIdx] ?? null : null
+
+  return (
+    <RevenueReportShell
+      title={`Laporan Pendapatan Bulanan ${monthName}`}
+      periodLabel={`${monthName} ${numericYear} · ${weeklySeries.length} minggu kalender`}
+      comparison={{ previousTotal: prevTotal, label: indonesiaMonths[prevMonthDate.getMonth()].slice(0, 3) }}
+      rangeStart={rangeStart}
+      rangeEnd={rangeEnd}
+      loading={loading}
+      error={error}
+      onRetry={refresh}
+      rows={rows}
+      total={total}
+      periodChart={
+        <GlassPanel glow="none" className="p-3.5 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="size-4 text-blue-500" />
+              <div>
+                <h2 className="text-sm font-bold text-white">Visualisasi per Minggu ({monthName} {numericYear})</h2>
+                <p className="text-[11px] text-white/55">Sesuai kalender · {weeklySeries.length} minggu (Min–Sab)</p>
+              </div>
+            </div>
+            {activeWeekPoint && (
+              <button
+                type="button"
+                onClick={() => navigate(`${routes.revenueWeek}?year=${numericYear}&month=${numericMonth}&week=${activeWeekPoint.bucket.weekNumber}`)}
+                className="inline-flex min-h-9 items-center gap-1 rounded-xl bg-blue-500/14 px-2.5 py-1 text-xs font-bold text-blue-600 transition hover:bg-blue-500/22 dark:text-blue-300"
+              >
+                Detail {activeWeekPoint.bucket.shortLabel} <ArrowUpRight className="size-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div
+            className="mt-4 grid gap-1.5 sm:gap-2"
+            style={{ gridTemplateColumns: `repeat(${weeklySeries.length}, minmax(0, 1fr))` }}
+            role="group"
+            aria-label="Grafik mingguan laporan bulanan"
+            data-no-page-swipe="true"
+          >
+            {weeklySeries.map((point, index) => {
+              const heightPct = point.revenue > 0 ? Math.max(14, Math.round((point.revenue / maxWeekRevenue) * 100)) : 6
+              const active = selectedWeekIdx === index
+              return (
+                <button
+                  key={`${point.bucket.year}-${point.bucket.monthIndex}-${point.bucket.weekNumber}`}
+                  type="button"
+                  aria-pressed={active}
+                  aria-label={`${point.bucket.label} tanggal ${point.bucket.rangeLabel}: ${formatCurrency(point.revenue)}`}
+                  onClick={() => setSelectedWeekIdx(active ? null : index)}
+                  className={cn(
+                    'flex min-w-0 flex-col items-center gap-1 rounded-xl border px-1 py-2 transition sm:px-2',
+                    active
+                      ? 'border-blue-500 bg-blue-500/14 shadow-sm'
+                      : 'border-white/10 bg-white/[0.04] hover:border-blue-400/40',
+                  )}
+                >
+                  <div className="flex h-20 w-full items-end justify-center px-1 sm:px-2">
+                    <span
+                      className={cn(
+                        'block w-full rounded-t-lg transition-all',
+                        active
+                          ? 'bg-gradient-to-t from-blue-600 to-cyan-400'
+                          : point.revenue > 0
+                            ? 'bg-gradient-to-t from-blue-600/85 to-sky-400/85'
+                            : 'bg-slate-400/28',
+                      )}
+                      style={{ height: `${heightPct}%` }}
+                    />
+                  </div>
+                  <span className="truncate text-[11px] font-bold sm:text-xs">{point.bucket.shortLabel}</span>
+                  <span className="truncate font-mono text-[10px] font-semibold text-blue-500 dark:text-blue-300">{point.bucket.rangeLabel}</span>
+                  <span className="truncate text-[10px] opacity-65">{point.transactions} trx</span>
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-xs">
+            {activeWeekPoint ? (
+              <>
+                <span className="opacity-80">
+                  {activeWeekPoint.bucket.label} (tgl {activeWeekPoint.bucket.rangeLabel} {monthName}) · {activeWeekPoint.transactions} trx · {activeWeekPoint.units} unit
+                </span>
+                <strong className="font-mono text-sm font-bold">{formatCurrency(activeWeekPoint.revenue)}</strong>
+              </>
+            ) : (
+              <span className="opacity-70">
+                Ketuk minggu kalender untuk lihat omzet per minggu ({weeklySeries.map(w => `${w.bucket.shortLabel}: ${w.bucket.rangeLabel}`).join(' · ')})
+              </span>
+            )}
+          </div>
+        </GlassPanel>
+      }
+      controls={
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold text-white/70">Bulan</Label>
+            <Select value={month} onValueChange={(value) => { setMonth(value); setSelectedWeekIdx(null) }}>
+              <SelectTrigger aria-label="Pilih bulan laporan bulanan" className="h-11 w-full border-white/12 bg-white/[0.07] text-white">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {indonesiaMonths.map((name, index) => (
+                  <SelectItem key={name} value={String(index)}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold text-white/70">Tahun</Label>
+            <Select value={year} onValueChange={(value) => { setYear(value); setSelectedWeekIdx(null) }}>
+              <SelectTrigger aria-label="Pilih tahun laporan bulanan" className="h-11 w-full border-white/12 bg-white/[0.07] text-white">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {[currentYear, currentYear - 1, currentYear - 2].map(item => (
+                  <SelectItem key={item} value={String(item)}>
+                    {item}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
       }
     />
   )
@@ -783,6 +1359,9 @@ export function RevenueMonthlyPage() {
 
 function RevenueReportShell({
   title,
+  periodLabel,
+  comparison,
+  periodChart,
   rangeStart,
   rangeEnd,
   loading,
@@ -793,6 +1372,9 @@ function RevenueReportShell({
   controls,
 }: {
   title: string
+  periodLabel?: string
+  comparison?: { previousTotal: number; label: string }
+  periodChart?: ReactNode
   rangeStart: Date
   rangeEnd: Date
   loading: boolean
@@ -805,21 +1387,31 @@ function RevenueReportShell({
   const { history, products, storeRole } = useInventory()
   const canSeeProfit = storeRole !== 'cashier'
   const [query, setQuery] = useState('')
+  const [methodFilter, setMethodFilter] = useState<'all' | 'qris' | 'tunai'>('all')
   const [revision, setRevision] = useState<{ item: HistoryItem; action: RevisionAction } | null>(null)
   const historyById = useMemo(() => new Map(history.map(item => [item.id, item])), [history])
   const split = useMemo(() => getPaymentSplit(history, rangeStart, rangeEnd), [history, rangeEnd, rangeStart])
   const profit = useMemo(() => getProfitSummary(history, products, rangeStart, rangeEnd), [history, products, rangeEnd, rangeStart])
 
   const filteredRows = useMemo(() => {
-    if (!query.trim()) return rows
     return rows.filter(row => {
       const h = historyById.get(row.id)
-      return smartMatchText([row.namaBarang, h?.brand, h?.keterangan, h?.oleh], query)
+      const qris = h ? isQrisHistoryItem(h) : false
+      if (methodFilter === 'qris' && !qris) return false
+      if (methodFilter === 'tunai' && qris) return false
+      if (!query.trim()) return true
+      return smartMatchText([row.namaBarang, h?.brand, h?.keterangan, h?.oleh, qris ? 'qris' : 'tunai'], query)
     })
-  }, [historyById, query, rows])
+  }, [historyById, methodFilter, query, rows])
 
   const totalUnits = useMemo(() => filteredRows.reduce((sum, r) => sum + r.qty, 0), [filteredRows])
-  const visibleTotal = useMemo(() => (query.trim() ? getTotalRevenue(filteredRows) : total), [filteredRows, query, total])
+  const visibleTotal = useMemo(
+    () => (query.trim() || methodFilter !== 'all' ? getTotalRevenue(filteredRows) : total),
+    [filteredRows, methodFilter, query, total],
+  )
+  const avgPerTransaction = filteredRows.length > 0 ? Math.round(visibleTotal / filteredRows.length) : 0
+  const trendPct = comparison ? trendFromValues(total, comparison.previousTotal) : null
+  const trendUp = (trendPct ?? 0) >= 0
 
   const openRevision = (id: string, action: RevisionAction) => {
     const item = historyById.get(id)
@@ -832,25 +1424,38 @@ function RevenueReportShell({
   return (
     <div className="space-y-4 pb-6">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-        <PageTitle eyebrow="Pendapatan" title={title} />
+        <PageTitle eyebrow="Pendapatan" title={title} subtitle={periodLabel} />
         <RevenueTabs />
       </div>
 
-      {/* V3 Electric Blue Revenue Hero */}
+      {/* V3.2 Electric Blue Revenue Hero */}
       <section className="revenue-hero" aria-label="Total pendapatan periode">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-100">
             <TrendingUp className="size-4" /> Total Pendapatan
           </span>
-          <span className="rounded-full bg-white/18 px-2.5 py-0.5 text-xs font-bold text-white">
-            {formatNumber(filteredRows.length)} trx · {formatNumber(totalUnits)} unit
-          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {trendPct !== null && comparison && (
+              <span className={cn('hero-trend', !trendUp && 'hero-trend--down')}>
+                {trendUp ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
+                {trendUp ? '↑' : '↓'} {Math.abs(trendPct).toFixed(1)}% vs {comparison.label}
+              </span>
+            )}
+            <span className="rounded-full bg-white/18 px-2.5 py-0.5 text-xs font-bold text-white">
+              {formatNumber(filteredRows.length)} trx · {formatNumber(totalUnits)} unit
+            </span>
+          </div>
         </div>
         <strong className="revenue-hero-amount" aria-live="polite">
           {formatCurrency(visibleTotal)}
         </strong>
+        {avgPerTransaction > 0 && (
+          <p className="text-xs text-blue-100/88">
+            Rata-rata {formatCurrency(avgPerTransaction)} / transaksi
+          </p>
+        )}
         {split.grandTotal > 0 && (
-          <div className="mt-2 space-y-1.5">
+          <div className="mt-2.5 space-y-1.5">
             <div className="hero-split-bar" aria-hidden="true">
               <span className="hero-split-qris" style={{ width: `${split.qrisPct}%` }} />
               <span className="hero-split-cash" style={{ width: `${split.cashPct}%` }} />
@@ -873,12 +1478,39 @@ function RevenueReportShell({
         )}
       </section>
 
-      {/* Filter Controls + Smart Search + V3 Simpan PDF */}
+      {/* Period-specific Interactive Visualization */}
+      {periodChart}
+
+      {/* Filter Controls + Method Pills + Smart Search + V3 Simpan PDF */}
       <GlassPanel className="space-y-3 p-4" glow="cyan">
-        <div className="grid gap-3 lg:grid-cols-[1fr_1fr_auto] lg:items-end">
-          <div>{controls}</div>
-          <div className="space-y-2">
-            <Label htmlFor="revenue-search" className="text-white/70">Cari Transaksi</Label>
+        <div>{controls}</div>
+
+        <div className="scroll-snap-row flex items-center gap-1.5" role="group" aria-label="Filter metode pembayaran" data-no-page-swipe="true">
+          {([
+            ['all', `Semua (${rows.length})`],
+            ['qris', `QRIS (${split.qrisCount})`],
+            ['tunai', `Tunai (${split.cashCount})`],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={methodFilter === key}
+              onClick={() => setMethodFilter(key)}
+              className={cn(
+                'scroll-snap-item shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-bold transition',
+                methodFilter === key
+                  ? 'border-blue-500 bg-blue-600 text-white v3-preserve-color'
+                  : 'border-[var(--mobile-border)] bg-[var(--mobile-elevated)] text-[var(--mobile-text)]',
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid gap-3 lg:grid-cols-[1fr_auto] lg:items-end">
+          <div className="space-y-1.5">
+            <Label htmlFor="revenue-search" className="text-xs font-semibold text-white/70">Cari Transaksi</Label>
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-white/42" />
               <Input

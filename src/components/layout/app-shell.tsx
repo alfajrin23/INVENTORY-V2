@@ -297,7 +297,7 @@ export function AppShell() {
           </div>
           <div className="min-w-0">
             <p className="truncate font-semibold text-white">ABElektronik</p>
-            <p className="text-xs text-white/55">Inventory V3.1</p>
+            <p className="text-xs text-white/55">Inventory V3.2</p>
           </div>
         </button>
 

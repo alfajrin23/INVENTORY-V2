@@ -875,7 +875,7 @@ export function ProductsPage() {
       {/* Desktop Header */}
       <div className="hidden flex-col gap-4 lg:flex lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-sm text-blue-400">Inventory CRUD · V3.1</p>
+          <p className="text-sm text-blue-400">Inventory CRUD · V3.2</p>
           <h1 className="mt-1 text-3xl font-bold text-white lg:text-4xl">Stok Data Barang</h1>
         </div>
         <div className="flex flex-wrap gap-2">
